@@ -12,6 +12,7 @@ import { invoiceService } from "@/services/invoice.service";
 import type { InvoiceBillLine, InvoiceCompleteSaleReq, InvoiceQuoteReq } from "@/model/invoices";
 import type { EntityId } from "@/ids";
 import { idNum } from "@/ids";
+import { mergeFranchiseGstin, readBillSettingsForOutlet } from "@/pages/Settings/bill-settings";
 
 export type BillLine = {
   id: string;
@@ -86,7 +87,13 @@ function toQuoteReq(
     appointmentId?: string;
     clientRequestId?: string;
   },
-  ctx: { orgId: EntityId; locationId: EntityId | "all"; outletName: string },
+  ctx: {
+    orgId: EntityId;
+    locationId: EntityId | "all";
+    outletName: string;
+    pricesIncludeGst?: boolean;
+    defaultGstRate?: number;
+  },
 ): InvoiceCompleteSaleReq {
   return {
     orgId: toApiId(ctx.orgId),
@@ -106,6 +113,8 @@ function toQuoteReq(
     outletName: ctx.outletName,
     appointmentId: toApiId(input.appointmentId),
     clientRequestId: input.clientRequestId ?? "",
+    pricesIncludeGst: Boolean(ctx.pricesIncludeGst),
+    defaultGstRate: Number(ctx.defaultGstRate) || 0,
   };
 }
 
@@ -141,6 +150,8 @@ function mergeQuote(api: Awaited<ReturnType<typeof invoiceService.quote>>, local
     };
   }
 
+  const apiTax = Number(api.tax) || 0;
+  const keepLocalGst = apiTax === 0 && local.tax > 0;
   return {
     ...local,
     subtotal: api.subtotal,
@@ -151,9 +162,9 @@ function mergeQuote(api: Awaited<ReturnType<typeof invoiceService.quote>>, local
     couponLines,
     otherDiscount: api.otherDiscount,
     loyaltyValue: api.loyaltyValue,
-    taxable: api.taxable,
-    tax: api.tax,
-    total: api.total,
+    taxable: keepLocalGst ? local.taxable : api.taxable,
+    tax: keepLocalGst ? local.tax : apiTax,
+    total: keepLocalGst ? local.total : api.total,
     pointsToEarn: api.pointsToEarn,
     rule: {
       ...local.rule,
@@ -162,21 +173,41 @@ function mergeQuote(api: Awaited<ReturnType<typeof invoiceService.quote>>, local
   };
 }
 
+function lineGstRate(line: BillLine, fallback: number) {
+  const n = Number(line.gstRate);
+  if (Number.isFinite(n) && n > 0) return n;
+  const f = Number(fallback) || 0;
+  return f > 0 ? f : 0;
+}
+
 export function billTotals(
   lines: BillLine[],
   discount: number,
   membershipDiscount: number,
   rewardDiscount: number,
   pointsValue: number,
+  opts?: { pricesIncludeGst?: boolean; defaultGstRate?: number },
 ) {
+  const fallback = Number(opts?.defaultGstRate) || 0;
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const deductions = Math.min(discount + membershipDiscount + rewardDiscount + pointsValue, subtotal);
-  const taxable = Math.max(subtotal - deductions, 0);
+  const after = Math.max(subtotal - deductions, 0);
+  if (opts?.pricesIncludeGst) {
+    const tax = lines.reduce((s, l) => {
+      const share = subtotal ? (l.price * l.qty) / subtotal : 0;
+      const lineTotal = after * share;
+      const rate = lineGstRate(l, fallback);
+      if (rate <= 0) return s;
+      const taxable = lineTotal / (1 + rate / 100);
+      return s + (lineTotal - taxable);
+    }, 0);
+    return { subtotal, deductions, taxable: after - tax, tax, total: after };
+  }
   const tax = lines.reduce((s, l) => {
     const share = subtotal ? (l.price * l.qty) / subtotal : 0;
-    return s + taxable * share * (l.gstRate / 100);
+    return s + after * share * (lineGstRate(l, fallback) / 100);
   }, 0);
-  return { subtotal, deductions, taxable, tax, total: taxable + tax };
+  return { subtotal, deductions, taxable: after, tax, total: after + tax };
 }
 
 export function quoteSale(
@@ -191,7 +222,7 @@ export function quoteSale(
     staffId?: string;
   },
   db: Record<string, Row[]>,
-  ctx: { orgId: EntityId; locationId: EntityId | "all" },
+  ctx: { orgId: EntityId; locationId: EntityId | "all"; pricesIncludeGst?: boolean; defaultGstRate?: number },
 ): CartQuote {
   return quoteUnifiedSale(
     {
@@ -205,7 +236,12 @@ export function quoteSale(
       staffId: input.staffId,
     },
     db,
-    ctx,
+    {
+      orgId: ctx.orgId,
+      locationId: ctx.locationId === "all" ? ("" as EntityId) : ctx.locationId,
+      pricesIncludeGst: ctx.pricesIncludeGst,
+      defaultGstRate: ctx.defaultGstRate,
+    },
   );
 }
 
@@ -221,7 +257,7 @@ export function useSaleQuote(
     staffId?: string;
   },
   db: Record<string, Row[]>,
-  ctx: { orgId: EntityId; locationId: EntityId | "all" },
+  ctx: { orgId: EntityId; locationId: EntityId | "all"; pricesIncludeGst?: boolean; defaultGstRate?: number },
 ) {
   const localQuote = quoteSale(input, db, ctx);
   const [quote, setQuote] = useState<CartQuote>(localQuote);
@@ -259,6 +295,8 @@ export function useSaleQuote(
       },
       couponCodes: input.couponCodes ?? [],
       outletName: "",
+      pricesIncludeGst: Boolean(ctx.pricesIncludeGst),
+      defaultGstRate: Number(ctx.defaultGstRate) || 0,
     };
 
     const timer = window.setTimeout(async () => {
@@ -286,6 +324,8 @@ export function useSaleQuote(
     input.staffId,
     ctx.orgId,
     ctx.locationId,
+    ctx.pricesIncludeGst,
+    ctx.defaultGstRate,
     db,
   ]);
 
@@ -306,10 +346,22 @@ export function usePostSale() {
 
   return useCallback(
     async (input: SaleInput) => {
+      const orgRow = (allRows["organizations"] ?? []).find((o) => String(o["orgId"]) === String(org.orgId));
+      const billLoc =
+        locationId === "all"
+          ? String(input.customer["locationId"] ?? location?.locationId ?? "0")
+          : String(locationId);
+      const bill = mergeFranchiseGstin(
+        readBillSettingsForOutlet(orgRow, org.orgId, billLoc),
+        allRows["franchises"],
+        billLoc,
+      );
       const tenant = {
         orgId: org.orgId,
         locationId,
         outletName: location?.name ?? String(input.customer["outlet"] ?? "All"),
+        pricesIncludeGst: Number(bill.defaultGstRate) > 0 && Boolean(bill.pricesIncludeGst),
+        defaultGstRate: Number(bill.defaultGstRate) || 0,
       };
 
       const stockErr = await stock.assertCanIssue(input.lines);

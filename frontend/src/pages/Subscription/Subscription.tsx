@@ -1,56 +1,58 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/hooks/useAuth";
+import { useData } from "@/store";
 import { useTenant } from "@/tenant";
+import type { OrganizationRes } from "@/model/organizations";
+import { organizationService } from "@/services/organization.service";
+import {
+  normalizeSubscriptionPlan,
+  SUBSCRIPTION_PLANS,
+  type SubscriptionPlanName,
+} from "@/pages/Subscription/plans";
 
-const title = "Subscription Plans";
-const description = "Compare plans, limits and billing cycles for your salon organisation.";
-
-const PLANS = [
-  {
-    name: "Starter",
-    monthly: 1499,
-    yearly: 14990,
-    limits: "1 outlet · 5 staff · 1,000 customers",
-    features: ["POS & billing", "Appointments", "Customer records", "Basic reports", "WhatsApp receipts"],
-  },
-  {
-    name: "Growth",
-    monthly: 3999,
-    yearly: 39990,
-    popular: true,
-    limits: "3 outlets · 25 staff · 10,000 customers",
-    features: [
-      "Everything in Starter",
-      "Inventory & expenses",
-      "Loyalty & memberships",
-      "WhatsApp campaigns",
-      "Staff commissions & payroll",
-    ],
-  },
-  {
-    name: "Enterprise",
-    monthly: 8999,
-    yearly: 89990,
-    limits: "Unlimited outlets, staff & customers",
-    features: [
-      "Everything in Growth",
-      "Franchise network console",
-      "White-label app & website",
-      "Custom roles & audit history",
-      "Priority support",
-    ],
-  },
-];
+const PLANS = SUBSCRIPTION_PLANS;
 
 const money = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 export function Page() {
+  const { user } = useAuth();
   const { org } = useTenant();
+  const { allRows, reloadCollections } = useData();
   const [cycle, setCycle] = useState<"monthly" | "yearly">("monthly");
-  const [current, setCurrent] = useState("Growth");
+  const [saving, setSaving] = useState(false);
+  const canEditPlan = user?.role === "SUPER_ADMIN";
+
+  const orgRow = useMemo(() => {
+    return (allRows["organizations"] ?? []).find(
+      (o) => String(o["orgId"] ?? o.id) === String(org.orgId),
+    );
+  }, [allRows, org.orgId]);
+
+  const current = normalizeSubscriptionPlan(orgRow?.["plan"] ?? "Growth");
+
+  async function setPlan(plan: SubscriptionPlanName) {
+    if (!canEditPlan || plan === current || !orgRow) return;
+    setSaving(true);
+    try {
+      const payload = {
+        ...(orgRow as unknown as OrganizationRes),
+        id: Number(orgRow.id),
+        orgId: Number(orgRow["orgId"] ?? org.orgId),
+        plan,
+      };
+      await organizationService.save(payload);
+      await reloadCollections(["organizations"]);
+      toast.success(`Plan updated for ${org.name}`, { description: plan });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update plan");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -59,6 +61,7 @@ export function Page() {
           <h1 className="font-display text-2xl font-semibold">Subscription plans</h1>
           <p className="text-sm text-muted-foreground">
             {org.name} is currently on the <span className="font-medium text-foreground">{current}</span> plan.
+            {canEditPlan ? " You can change it below." : ""}
           </p>
         </div>
         <div className="flex gap-1 rounded-lg bg-muted p-1">
@@ -108,13 +111,18 @@ export function Page() {
               <Button
                 className="mt-5 w-full"
                 variant={active ? "outline" : "default"}
-                disabled={active}
+                disabled={active || saving || (canEditPlan && !orgRow)}
                 onClick={() => {
-                  setCurrent(p.name);
-                  toast.success(`Switched to ${p.name}`, { description: `Billed ${cycle} · ${org.name}` });
+                  if (canEditPlan) {
+                    void setPlan(p.name);
+                    return;
+                  }
+                  toast.message("Contact support to change plan", {
+                    description: `Ask your Super Admin to set ${org.name} to ${p.name} on the platform console.`,
+                  });
                 }}
               >
-                {active ? "Current plan" : `Choose ${p.name}`}
+                {active ? "Current plan" : canEditPlan ? (saving ? "Saving…" : `Set ${p.name}`) : `Request ${p.name}`}
               </Button>
             </section>
           );

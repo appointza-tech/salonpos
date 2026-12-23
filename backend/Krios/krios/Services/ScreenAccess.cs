@@ -108,7 +108,7 @@ namespace Krios.Services.Krios
 
         private static readonly HashSet<string> ClampControllers = new(StringComparer.OrdinalIgnoreCase)
         {
-            "Customer", "Invoice", "Appointment", "Staff", "Shift", "Attendance", "Leave",
+            "Invoice", "Appointment", "Staff", "Service", "Shift", "Attendance", "Leave",
             "Payroll", "Commission", "Expense", "Feedback", "QrCheckin", "User", "Membership", "MembershipUsage",
         };
 
@@ -159,10 +159,14 @@ namespace Krios.Services.Krios
             IEnumerable<RoleGrant> roles,
             string? storedRole)
         {
+            var stored = (storedRole ?? "").Trim();
+            // Platform owner — never remap through org role rows.
+            if (IsSuperAdminRole(stored))
+                return ("all", "all", "Super Admin", "SUPER_ADMIN");
+
             var active = (roles ?? Array.Empty<RoleGrant>())
                 .Where(r => !string.Equals(r.Status, "Inactive", StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            var stored = (storedRole ?? "").Trim();
             if (stored.Length > 0)
             {
                 var named = active.FirstOrDefault(r => string.Equals(r.Name, stored, StringComparison.OrdinalIgnoreCase));
@@ -185,8 +189,15 @@ namespace Krios.Services.Krios
             }
 
             var code = NormalizeCode(stored);
-            var (viewFallback, editFallback) = Fallback(code);
-            return (viewFallback, editFallback, "", code);
+            var (viewFallback, editFallback) = Fallback(code, stored);
+            return (viewFallback, editFallback, stored.Equals("Receptionist", StringComparison.OrdinalIgnoreCase) ? "Receptionist" : "", code);
+        }
+
+        public static bool IsSuperAdminRole(string? role)
+        {
+            var code = NormalizeCode(role);
+            return string.Equals(code, "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(code, "SUPERADMIN", StringComparison.OrdinalIgnoreCase);
         }
 
         public static string NormalizeCode(string? role)
@@ -196,7 +207,10 @@ namespace Krios.Services.Krios
                 return "ADMIN";
             if (raw.Equals("Stylist", StringComparison.OrdinalIgnoreCase) || raw.Equals("STYLIST", StringComparison.OrdinalIgnoreCase))
                 return "STYLIST";
-            if (raw.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase))
+            if (raw.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase)
+                || raw.Equals("SUPERADMIN", StringComparison.OrdinalIgnoreCase)
+                || raw.Equals("Super Admin", StringComparison.OrdinalIgnoreCase)
+                || raw.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase))
                 return "SUPER_ADMIN";
             if (raw.Equals("Outlet Manager", StringComparison.OrdinalIgnoreCase))
                 return "STAFF";
@@ -214,7 +228,7 @@ namespace Krios.Services.Krios
 
         public static bool StylistCanSeeStaffRow(long staffId, long myStaffId) => myStaffId > 0 && staffId == myStaffId;
 
-        private static (string view, string edit) Fallback(string code)
+        private static (string view, string edit) Fallback(string code, string? stored = null)
         {
             if (code == "SUPER_ADMIN" || code == "ADMIN") return ("all", "all");
             if (code == "STYLIST")
@@ -224,6 +238,12 @@ namespace Krios.Services.Krios
             }
             if (code == "STAFF")
             {
+                // Named Receptionist without role rows must not inherit Outlet Manager screens.
+                if (string.Equals(stored, "Receptionist", StringComparison.OrdinalIgnoreCase))
+                {
+                    var desk = string.Join(",", ReceptionistPaths);
+                    return (desk, desk);
+                }
                 var paths = string.Join(",", OutletManagerPaths);
                 return (paths, paths);
             }

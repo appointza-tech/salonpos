@@ -1,15 +1,15 @@
 import { useMemo } from "react";
 import { CrudPage, type ModuleDef } from "@/components/CrudPage";
 import { UsersRolesSubnav } from "@/components/UsersRolesSubnav";
+import { useAuth } from "@/hooks/useAuth";
 import { roleByStoredValue, roleLabel } from "@/pages/Roles/default-roles";
 import { permissionSummary } from "@/pages/Roles/permissions";
 import { useCollection, type Row } from "@/store";
 import { cleanEmail, cleanPassword } from "@/utils/credentials";
 
 const DUMMY_PASSWORD = "Welcome1";
-
-const title = "Users & Roles";
-const description = "Assign workspace users to roles defined under Roles & permissions.";
+const SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+const PRIOR_ROLE_KEY = "_priorRole";
 
 const usersModule: ModuleDef = {
   key: "users",
@@ -21,7 +21,14 @@ const usersModule: ModuleDef = {
     { name: "email", label: "Email", table: true },
     { name: "phone", label: "Phone", table: true },
     { name: "password", label: "Password", type: "password" },
-    { name: "role", label: "Role", type: "select", options: ["Owner", "Outlet Manager", "Stylist", "Receptionist", "Admin"], table: true, badge: true },
+    {
+      name: "role",
+      label: "Role",
+      type: "select",
+      options: ["Owner", "Outlet Manager", "Stylist", "Receptionist", "Admin"],
+      table: true,
+      badge: true,
+    },
     { name: "outlet", label: "Outlet", type: "select", options: ["All"], table: true },
     { name: "permissions", label: "Permissions", table: true, form: false },
     { name: "lastLogin", label: "Last login", table: true },
@@ -29,7 +36,18 @@ const usersModule: ModuleDef = {
   ],
 };
 
+function isSuperAdminRole(value: unknown) {
+  const raw = String(value ?? "").trim();
+  return (
+    raw === SUPER_ADMIN_ROLE ||
+    raw.toLowerCase() === "super admin" ||
+    raw.toLowerCase() === "superadmin"
+  );
+}
+
 export function Page() {
+  const { user } = useAuth();
+  const canAssignSuperAdmin = user?.role === "SUPER_ADMIN";
   const { rows: roles } = useCollection("roles", { refetchOnMount: true });
   const { rows: outlets } = useCollection("franchises", { refetchOnMount: true });
   const roleOptions = useMemo(() => {
@@ -41,8 +59,11 @@ export function Page() {
       seen.add(name.toLowerCase());
       options.push({ value: name, label: `${name} · ${String(role["code"] ?? "")}` });
     }
+    if (canAssignSuperAdmin && !seen.has("super admin")) {
+      options.unshift({ value: SUPER_ADMIN_ROLE, label: "Super Admin · platform" });
+    }
     return options;
-  }, [roles]);
+  }, [roles, canAssignSuperAdmin]);
   const outletOptions = outlets.map((o) => ({
     value: String(o["name"]),
     label: String(o["name"]),
@@ -54,21 +75,42 @@ export function Page() {
       <CrudPage
         module={{
           ...usersModule,
-          subtitle: "People who can sign in. Assign each user to an outlet and role.",
+          subtitle: canAssignSuperAdmin
+            ? "People who can sign in. Super Admin opens the platform console for all organisations and plans."
+            : "People who can sign in. Admins can reset passwords; only Super Admin can assign the Super Admin role.",
         }}
-        selectOptions={(field) => {
-          if (field.name === "role") return roleOptions;
+        selectOptions={(field, row) => {
+          if (field.name === "role") {
+            // Keep Super Admin visible when Admin edits an existing Super Admin (password, etc.).
+            if (
+              !canAssignSuperAdmin &&
+              row &&
+              isSuperAdminRole(row[PRIOR_ROLE_KEY] ?? row["role"])
+            ) {
+              return [{ value: SUPER_ADMIN_ROLE, label: "Super Admin · platform" }];
+            }
+            return roleOptions;
+          }
           if (field.name === "outlet") return outletOptions.length ? outletOptions : undefined;
           return undefined;
         }}
         displayValue={(field, row) => {
-          if (field.name === "role") return roleLabel(roles, row["role"]);
+          if (field.name === "role") {
+            if (isSuperAdminRole(row["role"])) return "Super Admin";
+            return roleLabel(roles, row["role"]);
+          }
           if (field.name !== "permissions") return undefined;
+          if (isSuperAdminRole(row["role"])) return "All organisations · manage plans";
           const role = roleByStoredValue(roles, row["role"]);
           return role ? permissionSummary(role) : String(row["permissions"] ?? "—");
         }}
-        prepareNew={(row) => ({ ...row, password: DUMMY_PASSWORD })}
-        prepareEdit={(row) => ({ ...row, password: "" })}
+        prepareNew={(row) => ({ ...row, password: DUMMY_PASSWORD, [PRIOR_ROLE_KEY]: "" })}
+        prepareEdit={(row) => ({
+          ...row,
+          password: "",
+          [PRIOR_ROLE_KEY]: row["role"],
+          role: isSuperAdminRole(row["role"]) ? SUPER_ADMIN_ROLE : row["role"],
+        })}
         validate={(row: Row, isNew) => {
           const phone = String(row["phone"] ?? "").replace(/\s+/g, "");
           const email = cleanEmail(String(row["email"] ?? ""));
@@ -76,18 +118,41 @@ export function Page() {
           if (!email && !phone) return "Enter an email or phone so this person can sign in";
           if (isNew && password.length < 6) return "Set a password of at least 6 characters";
           if (!isNew && password && password.length < 6) return "Password must be at least 6 characters";
+
+          if (!canAssignSuperAdmin) {
+            const nextIsSa = isSuperAdminRole(row["role"]);
+            const wasSa = isSuperAdminRole(row[PRIOR_ROLE_KEY]);
+            // Admins may edit password/details on an existing Super Admin, but cannot assign or remove the role.
+            if (isNew && nextIsSa) return "Only a Super Admin can assign the Super Admin role";
+            if (!isNew && nextIsSa && !wasSa) return "Only a Super Admin can assign the Super Admin role";
+            if (!isNew && wasSa && !nextIsSa) return "Only a Super Admin can change the Super Admin role";
+          }
           return null;
         }}
         prepareSave={(row) => {
-          const role = roleByStoredValue(roles, row["role"]);
+          const { [PRIOR_ROLE_KEY]: _prior, ...rest } = row;
+          if (isSuperAdminRole(rest["role"]) || (!canAssignSuperAdmin && isSuperAdminRole(_prior))) {
+            return {
+              ...rest,
+              name: String(rest["name"] ?? "").trim(),
+              phone: String(rest["phone"] ?? "").replace(/\s+/g, ""),
+              email: cleanEmail(String(rest["email"] ?? "")),
+              password: cleanPassword(String(rest["password"] ?? "")),
+              role: SUPER_ADMIN_ROLE,
+              permissions: "all",
+              outlet: "All",
+              locationId: 0,
+            };
+          }
+          const role = roleByStoredValue(roles, rest["role"]);
           return {
-            ...row,
-            name: String(row["name"] ?? "").trim(),
-            phone: String(row["phone"] ?? "").replace(/\s+/g, ""),
-            email: cleanEmail(String(row["email"] ?? "")),
-            password: cleanPassword(String(row["password"] ?? "")),
-            role: role ? String(role["name"] ?? row["role"] ?? "") : String(row["role"] ?? ""),
-            permissions: role ? permissionSummary(role) : String(row["permissions"] ?? ""),
+            ...rest,
+            name: String(rest["name"] ?? "").trim(),
+            phone: String(rest["phone"] ?? "").replace(/\s+/g, ""),
+            email: cleanEmail(String(rest["email"] ?? "")),
+            password: cleanPassword(String(rest["password"] ?? "")),
+            role: role ? String(role["name"] ?? rest["role"] ?? "") : String(rest["role"] ?? ""),
+            permissions: role ? permissionSummary(role) : String(rest["permissions"] ?? ""),
           };
         }}
       />

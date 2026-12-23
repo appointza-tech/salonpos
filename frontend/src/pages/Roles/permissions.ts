@@ -33,13 +33,23 @@ export function permissionSummary(row: Row) {
 
 export function resolveWorkspaceRole(roles: Row[], users: Row[], user: SessionUser | null): Row | null {
   if (!user || user.role === "SUPER_ADMIN") return null;
+  if (user.roleName) {
+    const bySessionName = roles.find(
+      (r) => String(r["name"]).toLowerCase() === user.roleName!.trim().toLowerCase(),
+    );
+    if (bySessionName) return bySessionName;
+  }
   const email = user.email.trim().toLowerCase();
   const account = users.find((u) => String(u["email"] ?? "").trim().toLowerCase() === email);
   const byName = account
     ? roles.find((r) => String(r["name"]).toLowerCase() === String(account["role"] ?? "").toLowerCase())
     : null;
   if (byName) return byName;
-  return roles.find((r) => String(r["code"]) === user.role) ?? null;
+  const byCode = roles.filter((r) => String(r["code"]) === user.role);
+  if (byCode.length === 1) return byCode[0];
+  const receptionist = byCode.find((r) => String(r["name"]).toLowerCase() === "receptionist");
+  if (receptionist) return receptionist;
+  return byCode[0] ?? null;
 }
 
 export function fallbackNav(role: Role): string[] | "all" {

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { EntityId } from "@/ids";
 import {
+  normalizeWorkspaceRole,
   readWorkspaceSession,
   writeWorkspaceSession,
   WORKSPACE_SESSION_EVENT,
@@ -9,6 +10,7 @@ import {
 } from "@/session";
 import { authTokenStore, TOKEN_KEY } from "@/utils/auth-token.util";
 import { hasPersistedRaw } from "@/persist-auth";
+import { clearTenantSession } from "@/tenant-session";
 
 export type Role = "SUPER_ADMIN" | "ADMIN" | "STAFF" | "STYLIST";
 
@@ -89,7 +91,15 @@ function withStaffLink(user: SessionUser): SessionUser {
 
 export function getStoredSession(): SessionUser | null {
   const session = readWorkspaceSession();
-  return session ? withStaffLink(session as SessionUser) : null;
+  if (!session) return null;
+  const role = normalizeWorkspaceRole(session.role);
+  return withStaffLink({
+    ...(session as SessionUser),
+    role,
+    ...(role === "SUPER_ADMIN"
+      ? { roleName: session.roleName || "Super Admin", viewPaths: "all", editPaths: "all" }
+      : {}),
+  });
 }
 
 export const DEFAULT_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -190,19 +200,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     (email: string, role: Role, profile?: Partial<Pick<SessionUser, "id" | "name" | "phone" | "orgId" | "staffId" | "locationId" | "language" | "roleName" | "viewPaths" | "editPaths">>) => {
+      const normalizedRole = normalizeWorkspaceRole(role);
       const next = withStaffLink({
         id: profile?.id ?? 0,
-        orgId: profile?.orgId !== undefined ? profile.orgId : role === "SUPER_ADMIN" ? null : null,
+        orgId: profile?.orgId !== undefined ? profile.orgId : null,
         name: profile?.name || email.split("@")[0] || "User",
         email,
         phone: profile?.phone ?? "",
-        role,
+        role: normalizedRole,
         ...(profile?.language ? { language: profile.language } : {}),
         ...(profile?.staffId ? { staffId: profile.staffId } : {}),
         ...(profile?.locationId ? { locationId: profile.locationId } : {}),
-        ...(profile?.roleName ? { roleName: profile.roleName } : {}),
-        ...(profile?.viewPaths ? { viewPaths: profile.viewPaths } : {}),
-        ...(profile?.editPaths ? { editPaths: profile.editPaths } : {}),
+        ...(normalizedRole === "SUPER_ADMIN"
+          ? {
+              roleName: profile?.roleName || "Super Admin",
+              viewPaths: "all",
+              editPaths: "all",
+            }
+          : {
+              ...(profile?.roleName ? { roleName: profile.roleName } : {}),
+              ...(profile?.viewPaths ? { viewPaths: profile.viewPaths } : {}),
+              ...(profile?.editPaths ? { editPaths: profile.editPaths } : {}),
+            }),
       });
       setUser(next);
       persistUser(next);
@@ -222,6 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     authTokenStore.clear();
+    clearTenantSession();
     persistUser(null);
     setUser(null);
   }, []);

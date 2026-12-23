@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { CrudPage, type ModuleDef } from "@/components/CrudPage";
+import { CustomerMatchField } from "@/components/CustomerMatchField";
 import { ServiceMatchField } from "@/components/ServiceMatchField";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { pageTitle } from "@/brand";
 import { customersForOutlet } from "@/pages/Customers/customer-lookup";
 import {
   rowsAtLocation,
+  servicesAtOutlet,
   isBookableStaff,
   isSlotFree,
   openingWindow,
@@ -77,6 +79,13 @@ export function Page() {
   const customers = customersForOutlet(allRows["customers"] ?? [], orgId, outletScope);
   const services = (allRows["services"] ?? []).filter((c) => String(c["orgId"]) === String(orgId));
   const staffRows = (allRows["staff"] ?? []).filter((c) => String(c["orgId"]) === String(orgId));
+  const servicesForPicker = (editing: Row | null | undefined) => {
+    const loc =
+      String(editing?.["locationId"] ?? "").trim() ||
+      (outletScope !== "all" ? String(outletScope) : "");
+    if (loc && loc !== "0") return servicesAtOutlet(services, orgId, loc);
+    return services;
+  };
 
   function withAppointmentIds(row: Row) {
     return enrichAppointmentRow(row, customers, services, staffRows);
@@ -181,6 +190,24 @@ export function Page() {
         return undefined;
       }}
       renderFormField={(field, editing, setEditing) => {
+        if (field.name === "customer") {
+          return (
+            <CustomerMatchField
+              id="appointment-customer"
+              label="Customer"
+              hint="Type a name or phone to find the guest."
+              value={String(editing["customer"] ?? "")}
+              customers={customers}
+              onChange={({ name, customerId }) =>
+                setEditing({
+                  ...editing,
+                  customer: name,
+                  customerId,
+                })
+              }
+            />
+          );
+        }
         if (field.name === "time") {
           const date = String(editing["date"] ?? "").slice(0, 10);
           const staffName = String(editing["staff"] ?? "").trim();
@@ -249,9 +276,9 @@ export function Page() {
           <ServiceMatchField
             id="appointment-service"
             label="Service"
-            hint="Type to search the catalogue, then pick one or more services."
+            hint="Services for this outlet only. Type to search, then pick one or more."
             value={matchValue}
-            services={services}
+            services={servicesForPicker(editing)}
             onChange={(next) => setEditing(applySelectedServices(editing, next))}
           />
         );

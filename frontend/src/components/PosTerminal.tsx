@@ -18,9 +18,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useAuth } from "@/auth";
 import { useCollection, useData, type Row } from "@/store";
 import { useTenant } from "@/tenant";
-import { findCustomerByPhoneInOrg, normalizePhone } from "@/pages/Customers/customer-lookup";
+import { customersByPhonePrefix, findCustomerByPhoneInOrg, normalizePhone } from "@/pages/Customers/customer-lookup";
 import { isValidPhone } from "@/pages/Customers/customer-store";
 import { rowToEntity, toRow } from "@/entity-row";
 import type { CustomerPosLookupRes, CustomerRes } from "@/model/customers";
@@ -40,13 +41,60 @@ import { PosCouponInput } from "@/components/PosCouponInput";
 import { hydrateScratchPrize, hydrateWheelPrize, resolvePrizeService, type PrizeClaim } from "@/pages/PrizeWheel/prize-discount";
 import { formatPrizeValue, prizeTypeLabel } from "@/pages/PrizeWheel/prize-help";
 import { useT } from "@/i18n/LanguageContext";
-import { invoiceDisplayId, itemGstRate, useBillSettings } from "@/pages/Settings/bill-settings";
-import { formatBillDate, printSalonBill, type PrintBillInput } from "@/pages/Bill/print-bill";
-import { rowsAtLocation } from "@/pages/Book/booking";
+import {
+  effectiveOutletGstRate,
+  invoiceDisplayId,
+  mergeFranchiseGstin,
+  outletPricesIncludeGst,
+  readBillSettingsForOutlet,
+  resolveBillSettingsOutletId,
+} from "@/pages/Settings/bill-settings";
+import {
+  beginPrintJob,
+  cancelPrintJob,
+  finishPrintJob,
+  formatBillDate,
+  printSalonBill,
+  printStoredInvoice,
+  type PrintBillInput,
+} from "@/pages/Bill/print-bill";
+import { rowsAtLocation, servicesAtOutlet } from "@/pages/Book/booking";
 
 const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
-function billLinesFromAppointment(prefill: Row, catalog: Row[], staffRows: Row[], defaultGst = 18): BillLine[] {
+type LastPosBill = {
+  customerName: string;
+  invoiceId: string;
+  billNo: string;
+  total: number;
+  printPayload: PrintBillInput;
+};
+
+function lastBillStorageKey(orgId: string | number) {
+  return `krios.pos.lastBill.${orgId}`;
+}
+
+function readLastPosBill(orgId: string | number): LastPosBill | null {
+  try {
+    const raw = sessionStorage.getItem(lastBillStorageKey(orgId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LastPosBill;
+    if (!parsed?.billNo || !parsed.printPayload) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastPosBill(orgId: string | number, bill: LastPosBill) {
+  try {
+    sessionStorage.setItem(lastBillStorageKey(orgId), JSON.stringify(bill));
+  } catch {
+    /* quota / private mode */
+  }
+}
+
+function billLinesFromAppointment(prefill: Row, catalog: Row[], staffRows: Row[], defaultGst = 5): BillLine[] {
   const lines = resolveAppointmentServiceRows(prefill, catalog);
   const staffName = String(prefill["staff"] ?? "");
   const staffId = String(prefill["staffId"] || staffIdFromName(staffRows, staffName) || "");
@@ -55,7 +103,7 @@ function billLinesFromAppointment(prefill: Row, catalog: Row[], staffRows: Row[]
     kind: "service" as const,
     name: String(s["name"]),
     price: Number(s["price"] ?? 0),
-    gstRate: itemGstRate(s, defaultGst),
+    gstRate: defaultGst,
     qty: 1,
     commission: Number(s["commission"] ?? 10),
     staff: staffName,
@@ -75,12 +123,20 @@ function phoneFromAppointment(prefill: Row | null, customers: Row[]) {
 }
 
 export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBilled?: () => void }) {
-  const { org, location, locationId, scopeLabel } = useTenant();
+  const { user } = useAuth();
+  const { org, location, locationId, scopeLabel, setLocationId } = useTenant();
   const { allRows, applyCache } = useData();
+  const needsOutlet = locationId === "all";
+  const [outletPick, setOutletPick] = useState("");
+  const orgRow = useMemo(
+    () => (allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(org.orgId)),
+    [allRows, org.orgId],
+  );
   const { rows: customers } = useCollection("customers", { autoload: false });
   const { rows: services } = useCollection("services");
   const { rows: products } = useCollection("inventory");
   const { rows: staff } = useCollection("staff", { autoload: false });
+  useCollection("franchises");
   useCollection("wheelSegments");
   useCollection("scratchPrizes");
   useCollection("vouchers");
@@ -91,12 +147,13 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
   const stock = useStockService();
   const { send, isConfigured } = useWhatsAppSender();
   const t = useT();
-  const { settings: billSettings } = useBillSettings();
 
   const [phone, setPhone] = useState("");
-  const [lookupStatus, setLookupStatus] = useState<"idle" | "loading" | "found" | "missing">("idle");
+  const [lookupStatus, setLookupStatus] = useState<"idle" | "loading" | "found" | "missing" | "choices">("idle");
+  const [phoneCandidates, setPhoneCandidates] = useState<Row[]>([]);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerWhatsapp, setNewCustomerWhatsapp] = useState(false);
+  const [newCustomerOutletId, setNewCustomerOutletId] = useState("");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [pointsSummary, setPointsSummary] = useState<{
     before: number;
@@ -112,6 +169,21 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     ? String(prefill["staffId"] || staffIdFromName(staff, String(prefill["staff"] ?? "")) || "")
     : "";
   const [customer, setCustomer] = useState<Row | null>(prefillCustomer ?? null);
+  const posBillOutletId = useMemo(
+    () =>
+      resolveBillSettingsOutletId(locationId, {
+        customerLocationId: customer?.["locationId"],
+        prefillLocationId: prefill?.["locationId"],
+        fallbackLocationId: org.locations[0]?.locationId,
+      }),
+    [locationId, customer, prefill, org.locations],
+  );
+  const billSettings = useMemo(() => {
+    const base = readBillSettingsForOutlet(orgRow, org.orgId, posBillOutletId);
+    return mergeFranchiseGstin(base, allRows["franchises"], posBillOutletId);
+  }, [orgRow, org.orgId, posBillOutletId, allRows]);
+  const outletGstRate = effectiveOutletGstRate(billSettings);
+  const pricesIncludeGst = outletPricesIncludeGst(billSettings);
   const [stylist, setStylist] = useState(prefillStaffId);
   const [serviceQuery, setServiceQuery] = useState("");
   const [tab, setTab] = useState<"services" | "products">("services");
@@ -126,6 +198,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
   const [splitCash, setSplitCash] = useState(0);
   const [splitUpi, setSplitUpi] = useState(0);
   const [bill, setBill] = useState<Row | null>(null);
+  const [lastBill, setLastBill] = useState<LastPosBill | null>(() => readLastPosBill(org.orgId));
   const [posting, setPosting] = useState(false);
   const postingRef = useRef(false);
   const saleRequestIdRef = useRef("");
@@ -199,57 +272,96 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     if (prefill) return;
     if (customer) return;
     const digits = normalizePhone(phone);
-    if (!isValidPhone(phone)) {
+    if (digits.length < 3) {
       setLookupStatus("idle");
+      setPhoneCandidates([]);
       return;
     }
     const oid = Number(org.orgId);
     if (!oid) return;
     let cancelled = false;
-    setLookupStatus("loading");
-    void customerService
-      .lookupAtPos({
-        orgId: oid,
-        locationId: locationId === "all" ? 0 : Number(locationId) || 0,
-        phone: digits,
-      })
-      .then(async (res) => {
-        if (cancelled) return;
-        let hit = res;
-        if (hit.errorMessage || !hit.customer) {
-          hit = await customerService.lookupAtPos({
-            orgId: oid,
-            locationId: 0,
-            phone: digits,
-          });
-        }
-        if (cancelled) return;
-        if (hit.errorMessage || !hit.customer) {
-          setLookupStatus("missing");
-          return;
-        }
-        applyCache((prev) => mergePosLookup(prev, hit));
-        setCustomer(toRow(hit.customer as unknown as Record<string, unknown>));
-        setPhone(String(hit.customer.phone ?? digits));
-        setLookupStatus("found");
-      })
-      .catch(() => {
-        if (!cancelled) setLookupStatus("missing");
-      });
+    const timer = window.setTimeout(() => {
+      setLookupStatus("loading");
+      const localHits = customersByPhonePrefix(allRows["customers"] ?? [], digits, oid, 8);
+      void customerService
+        .lookupAtPos({
+          orgId: oid,
+          locationId: 0,
+          phone: digits,
+        })
+        .then((res) => {
+          if (cancelled) return;
+          const apiChoices = (res.candidates ?? []).map((c) => toRow(c as unknown as Record<string, unknown>));
+          const byId = new Map<string, Row>();
+          for (const row of [...localHits, ...apiChoices]) byId.set(String(row.id), row);
+          const choices = [...byId.values()];
+          if (res.customer && (!res.errorMessage || choices.length <= 1)) {
+            setPhoneCandidates([]);
+            applyCache((prev) => mergePosLookup(prev, res));
+            setCustomer(toRow(res.customer as unknown as Record<string, unknown>));
+            setPhone(String(res.customer.phone ?? digits));
+            setLookupStatus("found");
+            return;
+          }
+          if (choices.length > 1) {
+            setPhoneCandidates(choices);
+            setLookupStatus("choices");
+            return;
+          }
+          if (choices.length === 1) {
+            const only = choices[0];
+            setPhoneCandidates([]);
+            setCustomer(only);
+            setPhone(normalizePhone(String(only["phone"] ?? digits)));
+            setLookupStatus("found");
+            void customerService
+              .lookupAtPos({
+                orgId: oid,
+                locationId: 0,
+                customerId: Number(only.id) || 0,
+                phone: normalizePhone(String(only["phone"] ?? digits)),
+              })
+              .then((full) => {
+                if (cancelled) return;
+                if (full.customer) applyLookup(full);
+              })
+              .catch(() => undefined);
+            return;
+          }
+          setPhoneCandidates([]);
+          setLookupStatus(digits.length >= 10 ? "missing" : "idle");
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (localHits.length === 1) {
+            setCustomer(localHits[0]);
+            setPhone(normalizePhone(String(localHits[0]["phone"] ?? digits)));
+            setLookupStatus("found");
+            return;
+          }
+          if (localHits.length > 1) {
+            setPhoneCandidates(localHits);
+            setLookupStatus("choices");
+            return;
+          }
+          setLookupStatus(digits.length >= 10 ? "missing" : "idle");
+        });
+    }, 280);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [phone, customer, org.orgId, locationId, applyCache]);
+  }, [phone, customer, org.orgId, locationId, applyCache, prefill]);
 
   const catalogue = useMemo(() => {
     const q = serviceQuery.trim().toLowerCase();
-    const servicePool =
-      locationId === "all"
-        ? orgServices.length
-          ? orgServices
-          : services
-        : rowsAtLocation(orgServices.length ? orgServices : services, org.orgId, locationId);
-  const productPool =
+    const serviceLoc = posBillOutletId && posBillOutletId !== "0" ? posBillOutletId : locationId;
+    const servicePool = servicesAtOutlet(
+      orgServices.length ? orgServices : services,
+      org.orgId,
+      serviceLoc === "all" ? "" : serviceLoc,
+    );
+    const productPool =
       locationId === "all" ? products : rowsAtLocation(products, org.orgId, locationId);
     if (tab === "services") {
       return servicePool
@@ -257,7 +369,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         .filter((s) => !q || `${s["name"]} ${s["category"]}`.toLowerCase().includes(q));
     }
     return productPool.filter((p) => !q || `${p["name"]} ${p["brand"]}`.toLowerCase().includes(q));
-  }, [services, products, serviceQuery, tab, locationId, org.orgId, orgServices]);
+  }, [services, products, serviceQuery, tab, locationId, org.orgId, orgServices, posBillOutletId]);
 
   const { quote, loading: quoteLoading } = useSaleQuote(
     {
@@ -271,7 +383,12 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       staffId: stylist,
     },
     allRows,
-    { orgId: org.orgId, locationId },
+    {
+      orgId: org.orgId,
+      locationId,
+      pricesIncludeGst,
+      defaultGstRate: outletGstRate,
+    },
   );
 
   useEffect(() => {
@@ -333,7 +450,19 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     ? includedVisitProgress(membership, allRows["membershipPlans"] ?? [], allRows["membershipUsage"] ?? [])
     : null;
 
+  useEffect(() => {
+    if (locationId !== "all") return;
+    if (org.locations.length === 1) {
+      setLocationId(org.locations[0]!.locationId);
+    }
+  }, [locationId, org.locations, setLocationId]);
+
   function addLine(item: Row, kind: "service" | "product") {
+    if (locationId === "all") {
+      return void toast.error("Select an outlet first", {
+        description: "POS needs one location — choose it in the top bar or below.",
+      });
+    }
     const id = String(item.id);
     if (kind === "product" && stock.remaining(id) <= 0) return void toast.error("Out of stock");
     const inCart = cart.find((l) => l.id === id)?.qty ?? 0;
@@ -353,7 +482,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           kind,
           name: String(item["name"] ?? "Item"),
           price: Number(kind === "service" ? (item["price"] ?? 0) : (item["sellPrice"] ?? 0)),
-          gstRate: itemGstRate(item, billSettings.defaultGstRate),
+          gstRate: outletGstRate,
           qty: 1,
           commission: rate,
           staff: String(person?.["name"] ?? ""),
@@ -362,6 +491,13 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       ];
     });
   }
+
+  useEffect(() => {
+    setCart((prev) => {
+      if (!prev.length) return prev;
+      return prev.map((l) => (l.gstRate === outletGstRate ? l : { ...l, gstRate: outletGstRate }));
+    });
+  }, [outletGstRate]);
 
   function claimPrizeOnBill(prize: PrizeClaim) {
     if (prize.prizeType === "No prize") {
@@ -392,6 +528,67 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
   }
 
   const effLocationId = locationId === "all" ? "" : String(locationId);
+
+  useEffect(() => {
+    if (locationId !== "all") return;
+    if (newCustomerOutletId) return;
+    const fromPrefill = String(prefill?.["locationId"] ?? "").trim();
+    if (fromPrefill && fromPrefill !== "0") {
+      setNewCustomerOutletId(fromPrefill);
+      return;
+    }
+    const userLoc = user?.locationId ? String(user.locationId) : "";
+    if (userLoc && userLoc !== "0" && org.locations.some((l) => String(l.locationId) === userLoc)) {
+      setNewCustomerOutletId(userLoc);
+      return;
+    }
+    if (org.locations.length === 1) {
+      setNewCustomerOutletId(String(org.locations[0].locationId));
+    }
+  }, [locationId, newCustomerOutletId, prefill, user?.locationId, org.locations]);
+
+  function resolveCustomerCreateOutlet(): { locationId: string; outletName: string } | null {
+    if (locationId !== "all") {
+      return { locationId: String(locationId), outletName: location?.name ?? scopeLabel };
+    }
+    const pick =
+      newCustomerOutletId ||
+      String(prefill?.["locationId"] ?? "").trim() ||
+      (org.locations.length === 1 ? String(org.locations[0].locationId) : "");
+    if (!pick || pick === "0") return null;
+    const loc = org.locations.find((l) => String(l.locationId) === pick);
+    return loc ? { locationId: pick, outletName: loc.name } : null;
+  }
+
+  const createOutlet = resolveCustomerCreateOutlet();
+  const needsCreateOutletPick = locationId === "all" && org.locations.length > 1;
+
+  useEffect(() => {
+    setLastBill(readLastPosBill(org.orgId));
+  }, [org.orgId]);
+
+  function reprintBill(snapshot: LastPosBill) {
+    const ok = printSalonBill(snapshot.printPayload);
+    if (ok) {
+      toast.message("Print dialog opened", { description: snapshot.billNo });
+      return;
+    }
+    const row = (allRows["invoices"] ?? []).find((i) => String(i.id) === snapshot.invoiceId);
+    if (row) {
+      const fromStore = printStoredInvoice(row, {
+        orgRow,
+        orgId: org.orgId,
+        salonName: org.name,
+        logo: org.logo,
+        db: allRows,
+      });
+      if (fromStore) {
+        toast.message("Print dialog opened", { description: snapshot.billNo });
+        return;
+      }
+    }
+    toast.error("Could not open the print dialog");
+  }
   const availablePts = customer
     ? getOrgLoyaltyBalance(allRows, org.orgId, String(customer["phone"] ?? phone))
     : 0;
@@ -424,11 +621,19 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           ),
         )
       : 0;
+  // GST mode comes from the outlet: Exclude adds tax on top; Include treats line prices as tax-in.
   const totals = {
     subtotal: quote.subtotal,
+    taxable: quote.taxable,
     tax: quote.tax,
     total: quote.total,
   };
+  const gstBillLabel =
+    outletGstRate <= 0
+      ? ""
+      : pricesIncludeGst
+        ? ` (${outletGstRate}% included)`
+        : ` (${outletGstRate}% on taxable)`;
 
   function partnerGiftReceiptLine() {
     if (!rewards.partnerCouponId) return "";
@@ -458,7 +663,8 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       ...quote.rewardLines.map((l) => `${l.label}: -${money(l.amount)}`),
       pointsRedeemed ? `Points redeemed: ${pointsRedeemed} pts (−${money(pointsValue)})` : "",
       partnerLine,
-      `GST: ${money(totals.tax)}`,
+      `Taxable: ${money(totals.taxable)}`,
+      `GST${gstBillLabel}: ${money(totals.tax)}`,
       `*Total: ${money(totals.total)}*`,
       `Paid via ${payment}`,
       "",
@@ -469,12 +675,17 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
   }
 
   async function createCustomer() {
-    if (locationId === "all") return void toast.error("Select an outlet in the header before creating a customer");
+    const outletCtx = resolveCustomerCreateOutlet();
+    if (!outletCtx) {
+      return void toast.error(
+        needsCreateOutletPick ? "Choose which outlet this customer belongs to" : "No outlet available — add one under Outlets first",
+      );
+    }
     if (!isValidPhone(phone)) return void toast.error("Enter a valid 10-digit mobile number");
     const name = newCustomerName.trim();
     if (!name) return void toast.error("Enter customer name");
 
-    const existing = findCustomerByPhoneInOrg(allRows["customers"] ?? [], phone, org.orgId, effLocationId, location?.name);
+    const existing = findCustomerByPhoneInOrg(allRows["customers"] ?? [], phone, org.orgId);
     if (existing) {
       setCustomer(existing);
       setPhone(String(existing["phone"] ?? phone));
@@ -487,7 +698,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       const payload = rowToEntity({
         id: "0",
         orgId: org.orgId,
-        locationId: effLocationId,
+        locationId: outletCtx.locationId,
         name,
         phone: normalizePhone(phone),
         isWhatsapp: newCustomerWhatsapp ? "Yes" : "No",
@@ -495,7 +706,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         points: 0,
         walletBalance: 0,
         membershipId: "",
-        outlet: location?.name ?? scopeLabel,
+        outlet: outletCtx.outletName,
         lastVisit: "",
         totalVisits: 0,
         stampsCurrent: 0,
@@ -517,6 +728,11 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
 
   async function generateBill() {
     if (postingRef.current) return;
+    if (locationId === "all") {
+      return void toast.error("Select an outlet first", {
+        description: "Choose a location in the top bar — All locations is not allowed for POS bills.",
+      });
+    }
     if (!customer) return void toast.error("Select a customer first");
     if (cart.length === 0) return void toast.error("Add at least one service or product");
     let paymentLabel = payment;
@@ -527,6 +743,8 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       }
       paymentLabel = `Split|Cash:${splitCash}|UPI:${splitUpi}`;
     }
+    // Open print frame on the same click so the OS print dialog still works after the async sale.
+    const printJob = beginPrintJob();
     postingRef.current = true;
     setPosting(true);
     if (!saleRequestIdRef.current) {
@@ -540,6 +758,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         clientRequestId: saleRequestIdRef.current,
         lines: cart.map((l) => ({
           ...l,
+          gstRate: outletGstRate,
           staffId: l.staffId || stylist,
           staff: String(person?.["name"] ?? l.staff),
         })),
@@ -550,25 +769,49 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         couponCodes,
         ...(prefill ? { appointmentId: String(prefill.id) } : {}),
       });
-      if (result.error || !result.invoice) return void toast.error(result.error ?? "Checkout blocked");
+      if (result.error || !result.invoice) {
+        cancelPrintJob(printJob);
+        return void toast.error(result.error ?? "Checkout blocked");
+      }
       const { invoice, earned, pointsAfter } = result;
       const partnerLine = partnerGiftReceiptLine();
+      const discountLines = [
+        quote.membershipDiscount > 0 ? { label: "Membership", amount: quote.membershipDiscount } : null,
+        quote.otherDiscount > 0 ? { label: "Discount", amount: quote.otherDiscount } : null,
+        ...(quote.rewardLines ?? []).map((l) => ({ label: l.label, amount: l.amount })),
+        ...(quote.couponLines ?? []).map((l) => ({ label: l.label, amount: l.amount })),
+        quote.loyaltyValue > 0 ? { label: "Loyalty points", amount: quote.loyaltyValue } : null,
+      ].filter((x): x is { label: string; amount: number } => Boolean(x && x.amount > 0));
       const payload: PrintBillInput = {
         settings: billSettings,
         salonName: org.name,
         logo: org.logo,
         billNo: invoiceDisplayId(invoice.id, billSettings.invoicePrefix),
         date: formatBillDate(String(invoice["date"] ?? "")),
-        lines: cart.map((l) => {
-          const exclusive = l.price * l.qty;
-          const share = exclusive / Math.max(1, quote.subtotal);
-          return { name: l.name, qty: l.qty, gstRate: l.gstRate, amount: share * quote.total };
-        }),
+        // Line amounts follow outlet GST mode (exclude = before tax; include = tax-in).
+        lines: cart.map((l) => ({
+          name: l.name,
+          qty: l.qty,
+          gstRate: outletGstRate,
+          amount: l.price * l.qty,
+        })),
         payment,
-        cashReceived: quote.total,
+        cashReceived: totals.total,
+        discountLines,
         footerNotes: partnerLine ? [partnerLine] : undefined,
+        gstRate: outletGstRate,
+        pricesIncludeGst,
       };
       lastPrintRef.current = payload;
+      const lastSnapshot: LastPosBill = {
+        customerName: String(customer["name"] ?? "Guest"),
+        invoiceId: String(invoice.id),
+        billNo: payload.billNo,
+        total: totals.total,
+        printPayload: payload,
+      };
+      setLastBill(lastSnapshot);
+      writeLastPosBill(org.orgId, lastSnapshot);
       onBilled?.();
       setBill(invoice);
       setWaNumber(normalizePhone(String(customer["phone"] ?? phone)));
@@ -579,9 +822,15 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         after: pointsAfter,
       });
       saleRequestIdRef.current = "";
+      const printed = printJob ? finishPrintJob(printJob, payload) : printSalonBill(payload);
       toast.success("Bill generated", {
-        description: `${payload.billNo} · ${money(totals.total)} · +${earned} pts. Use Print when ready.`,
+        description: printed
+          ? `${payload.billNo} · ${money(totals.total)} · +${earned} pts · printing…`
+          : `${payload.billNo} · ${money(totals.total)} · +${earned} pts · use Print bill if needed`,
       });
+    } catch (e) {
+      cancelPrintJob(printJob);
+      toast.error(e instanceof Error ? e.message : "Could not generate bill");
     } finally {
       postingRef.current = false;
       setPosting(false);
@@ -618,8 +867,61 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     setCouponCodes([]);
   }
 
+  useEffect(() => {
+    if (!needsOutlet) setOutletPick("");
+  }, [needsOutlet]);
+
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <Dialog
+        open={needsOutlet}
+        onOpenChange={(open) => {
+          if (!open && needsOutlet) return;
+        }}
+      >
+        <DialogContent
+          className="sm:max-w-md"
+          data-testid="pos-outlet-required"
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle>Select an outlet</DialogTitle>
+            <DialogDescription>
+              POS needs one location — All locations is not allowed. GST, services, and the bill belong to that outlet.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="pos-outlet-select">Outlet</Label>
+            <Select value={outletPick || undefined} onValueChange={setOutletPick}>
+              <SelectTrigger id="pos-outlet-select" className="w-full" data-testid="pos-outlet-select">
+                <SelectValue placeholder="Choose outlet…" />
+              </SelectTrigger>
+              <SelectContent>
+                {org.locations.map((l) => (
+                  <SelectItem key={String(l.locationId)} value={String(l.locationId)}>
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              className="w-full sm:w-auto"
+              disabled={!outletPick}
+              data-testid="pos-outlet-continue"
+              onClick={() => {
+                if (!outletPick || outletPick === "all") return;
+                setLocationId(Number(outletPick) || outletPick);
+              }}
+            >
+              Continue to POS
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="min-w-0 space-y-6">
         <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
           <Label className="mb-2 block text-xs tracking-wide uppercase">{t("1 · Find customer by phone")}</Label>
@@ -757,15 +1059,55 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                   aria-label="Find customer by phone"
                 />
               </div>
-              {phone && (
+              {phone && lookupStatus !== "choices" && (
                 <div className="mt-2 rounded-lg border border-border p-3 text-sm text-muted-foreground">
                   {lookupStatus === "loading"
-                    ? "Looking up customer, coupons, membership and rewards…"
+                    ? "Looking up customer…"
                     : lookupStatus === "idle"
-                      ? "Enter the full 10-digit mobile number to load this customer."
-                      : "No customer with this number yet."}
+                      ? "Type at least 3 digits to search; full 10 digits to create if missing."
+                      : lookupStatus === "found"
+                        ? "Customer loaded."
+                        : "No customer with this number yet."}
                 </div>
               )}
+              {lookupStatus === "choices" && phoneCandidates.length > 0 ? (
+                <div className="mt-2 space-y-1 rounded-lg border border-border p-2">
+                  <p className="px-1 text-xs text-muted-foreground">Select a match</p>
+                  {phoneCandidates.map((c) => (
+                    <button
+                      key={String(c.id)}
+                      type="button"
+                      className="flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-sm hover:bg-muted"
+                      onClick={() => {
+                        setLookupStatus("loading");
+                        setPhoneCandidates([]);
+                        void customerService
+                          .lookupAtPos({
+                            orgId: Number(org.orgId),
+                            locationId: locationId === "all" ? 0 : Number(locationId) || 0,
+                            customerId: Number(c.id) || 0,
+                            phone: normalizePhone(String(c["phone"] ?? "")),
+                          })
+                          .then((res) => {
+                            if (!applyLookup(res)) {
+                              setCustomer(c);
+                              setPhone(normalizePhone(String(c["phone"] ?? "")));
+                              setLookupStatus("found");
+                            }
+                          })
+                          .catch(() => {
+                            setCustomer(c);
+                            setPhone(normalizePhone(String(c["phone"] ?? "")));
+                            setLookupStatus("found");
+                          });
+                      }}
+                    >
+                      <span className="font-medium">{String(c["name"] ?? "Customer")}</span>
+                      <span className="text-muted-foreground">{String(c["phone"] ?? "")}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {lookupStatus === "missing" ? (
               <div className="mt-3 space-y-3 rounded-lg border border-dashed border-border bg-muted/20 p-3">
                 <p className="text-xs font-medium tracking-wide uppercase text-muted-foreground">Create customer</p>
@@ -788,6 +1130,23 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                     />
                   </div>
                 </div>
+                {needsCreateOutletPick ? (
+                  <div>
+                    <Label className="mb-1.5 text-xs">Outlet for this customer</Label>
+                    <Select value={newCustomerOutletId} onValueChange={setNewCustomerOutletId}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select outlet" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {org.locations.map((l) => (
+                          <SelectItem key={String(l.locationId)} value={String(l.locationId)}>
+                            {l.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={newCustomerWhatsapp}
@@ -799,14 +1158,16 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={creatingCustomer || locationId === "all"}
+                  disabled={creatingCustomer || !createOutlet}
                   onClick={() => void createCustomer()}
                 >
                   <Plus className="size-4" />
                   {creatingCustomer ? "Creating…" : "Create & select customer"}
                 </Button>
-                {locationId === "all" ? (
-                  <p className="text-[11px] text-muted-foreground">Pick a specific outlet in the header to create a customer.</p>
+                {locationId === "all" && createOutlet ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    New customer will be saved under {createOutlet.outletName}.
+                  </p>
                 ) : null}
               </div>
               ) : null}
@@ -860,17 +1221,16 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               <div className="sm:col-span-2 xl:col-span-3 py-10 text-center">
                 {serviceQuery.trim() ? (
                   <p className="text-sm text-muted-foreground">No matches — try a different search.</p>
-                ) : locationId === "all" ? (
+                ) : needsOutlet || !posBillOutletId || posBillOutletId === "0" ? (
                   <>
-                    <p className="text-sm font-medium text-foreground">Catalogue is empty</p>
+                    <p className="text-sm font-medium text-foreground">Waiting for outlet</p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Add services and inventory under Settings modules, or pick a single outlet in the top bar to focus the
-                      list on one location.
+                      Choose a location in the popup to load this outlet’s services and GST.
                     </p>
                   </>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Nothing published for this outlet yet. Add items under Services or Inventory.
+                    No services for this outlet yet. Create them under Services and assign this location.
                   </p>
                 )}
               </div>
@@ -915,6 +1275,11 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                     {tab === "products" && Number(s["sellPrice"] ?? 0) === 0
                       ? "Use on customer"
                       : money(Number(tab === "services" ? (s["price"] ?? 0) : (s["sellPrice"] ?? 0)))}
+                    {outletGstRate > 0
+                      ? pricesIncludeGst
+                        ? ` · incl. ${outletGstRate}%`
+                        : ` · +${outletGstRate}% GST`
+                      : ""}
                   </p>
                 </button>
               ))
@@ -924,12 +1289,51 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       </div>
 
       <aside className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm lg:sticky lg:top-4 lg:self-start">
-        <div className="flex items-center justify-between">
+        {lastBill && (!bill || String(bill.id) !== lastBill.invoiceId) ? (
+          <section
+            className="rounded-lg border border-dashed border-border bg-muted/25 p-3"
+            data-testid="pos-last-bill"
+          >
+            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Last bill</p>
+            <p className="mt-1 truncate font-medium">{lastBill.customerName}</p>
+            <p className="font-mono text-sm">{lastBill.billNo}</p>
+            <p className="text-xs text-muted-foreground">{money(lastBill.total)}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2 w-full gap-1.5"
+              onClick={() => reprintBill(lastBill)}
+            >
+              <Printer className="size-4" />
+              Reprint
+            </Button>
+          </section>
+        ) : null}
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-lg">Current bill</h2>
-          <Badge variant="secondary" className="font-normal">
-            {location?.name ?? scopeLabel}
-          </Badge>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {outletGstRate > 0 ? (
+              <Badge
+                variant="outline"
+                className="font-normal"
+                data-testid="pos-gst-mode"
+              >
+                {pricesIncludeGst ? `Incl. GST ${outletGstRate}%` : `Excl. GST ${outletGstRate}%`}
+              </Badge>
+            ) : null}
+            <Badge variant="secondary" className="font-normal">
+              {location?.name ?? scopeLabel}
+            </Badge>
+          </div>
         </div>
+        {outletGstRate > 0 ? (
+          <p className="text-[11px] text-muted-foreground" data-testid="pos-gst-hint">
+            {pricesIncludeGst
+              ? "Service prices include GST — bill total matches catalog; GST is shown as part of the price."
+              : "Service prices exclude GST — tax is added on the taxable amount after discounts."}
+          </p>
+        ) : null}
         {prefill && (
           <p className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2 text-xs">
             <CalendarCheck className="size-4 text-primary" /> Billing appointment {String(prefill.id)}
@@ -952,7 +1356,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{l.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {money(l.price)} · GST {l.gstRate}% · {l.kind}
+                    {money(l.price)} · GST {l.gstRate}%{pricesIncludeGst ? " incl." : ""} · {l.kind}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
@@ -1298,7 +1702,13 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
             <dd>−{money(pointsValue)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">GST</dt>
+            <dt className="text-muted-foreground">Taxable</dt>
+            <dd data-testid="pos-taxable">{money(totals.taxable)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">
+              GST{gstBillLabel}
+            </dt>
             <dd data-testid="pos-gst">{money(totals.tax)}</dd>
           </div>
           <div className="flex justify-between pt-1 text-base font-semibold">
@@ -1314,7 +1724,12 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         {bill ? (
           <div className="sticky bottom-0 z-10 -mx-4 mt-2 space-y-2 border-t border-border bg-card px-4 py-3 lg:static lg:mx-0 lg:mt-0 lg:border-0 lg:p-0">
             <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-              Bill <span className="font-mono">{invoiceDisplayId(bill.id, billSettings.invoicePrefix)}</span> generated.
+              <p className="font-medium">{String(customer?.["name"] ?? bill["customer"] ?? "Guest")}</p>
+              <p className="mt-1">
+                Invoice{" "}
+                <span className="font-mono">{invoiceDisplayId(bill.id, billSettings.invoicePrefix)}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{money(Number(bill["total"] ?? totals.total))}</p>
             </div>
             {pointsSummary ? (
               <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
@@ -1365,10 +1780,17 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
             className="w-full"
             type="button"
             data-testid="pos-generate-bill"
-            disabled={posting || quoteLoading}
+            disabled={posting || quoteLoading || needsOutlet}
             onClick={() => void generateBill()}
           >
-            <Receipt /> {posting ? "Saving bill…" : quoteLoading ? "Recalculating…" : "Generate bill"}
+            <Receipt />{" "}
+            {needsOutlet
+              ? "Select outlet to bill"
+              : posting
+                ? "Saving bill…"
+                : quoteLoading
+                  ? "Recalculating…"
+                  : "Generate bill"}
           </Button>
           </div>
         )}

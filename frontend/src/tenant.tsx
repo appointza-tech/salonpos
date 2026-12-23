@@ -8,6 +8,17 @@ import type { OrganizationRes } from "@/model/organizations";
 import { authTokenStore } from "@/utils/auth-token.util";
 import { isPublicSalonBrowserPath } from "@/pages/Book/public-route";
 import { loadPublicSalonBootstrapDb } from "@/hooks/usePublicSalonBootstrap";
+import {
+  clearTenantSession,
+  persistTenantOrg,
+  readStoredOrgId,
+  readTenantStored,
+  TENANT_LOC_KEY,
+  TENANT_ORG_NAME_KEY,
+  writeTenantStored,
+} from "@/tenant-session";
+
+export { clearTenantSession, persistTenantOrg } from "@/tenant-session";
 
 export type OrgLocation = {
   locationId: number;
@@ -38,7 +49,7 @@ export type Tenant = {
 
 export const EMPTY_TENANT: Tenant = {
   orgId: 0,
-  name: "No organization",
+  name: "",
   slug: "",
   domain: "",
   website: "",
@@ -115,7 +126,7 @@ type Ctx = {
   location: OrgLocation | null;
   orgId: number;
   locationId: EntityId | number;
-  setOrgId: (id: number) => void;
+  setOrgId: (id: number, name?: string) => void;
   setLocationId: (id: string | number) => void;
   upsertTenant: (tenant: Tenant) => void;
   reloadTenants: () => Promise<void>;
@@ -127,29 +138,15 @@ type Ctx = {
 
 const TenantContext = createContext<Ctx | null>(null);
 
-const SESSION_ORG_KEY = "krios-tenant-org-id";
-const SESSION_LOC_KEY = "krios-tenant-location-id";
-const SESSION_ORG_NAME_KEY = "krios-tenant-org-name";
-
-function readSessionOrgId(): number {
-  if (typeof window === "undefined") return 0;
-  const n = Number(sessionStorage.getItem(SESSION_ORG_KEY) ?? 0);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
 export function TenantProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [apiTenants, setApiTenants] = useState<Tenant[]>([]);
   const [registered, setRegistered] = useState<Tenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [orgId, setOrg] = useState<number>(() => readSessionOrgId());
-  const [locationId, setLocation] = useState<string>(() =>
-    typeof window !== "undefined" ? sessionStorage.getItem(SESSION_LOC_KEY) || "all" : "all",
-  );
-  const [stickyName, setStickyName] = useState<string>(() =>
-    typeof window !== "undefined" ? sessionStorage.getItem(SESSION_ORG_NAME_KEY) || "" : "",
-  );
+  const [orgId, setOrg] = useState<number>(() => readStoredOrgId());
+  const [locationId, setLocation] = useState<string>(() => readTenantStored(TENANT_LOC_KEY) || "all");
+  const [stickyName, setStickyName] = useState<string>(() => readTenantStored(TENANT_ORG_NAME_KEY));
 
   const pinnedOrgId = user && user.role !== "SUPER_ADMIN" && user.orgId ? Number(user.orgId) : null;
   const pinnedLocationId = user?.role === "STYLIST" && user.locationId ? user.locationId : null;
@@ -200,18 +197,31 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       if (next.length > 0) {
         const pick = pinnedOrgId
           ? next.find((t) => t.orgId === pinnedOrgId) ?? next[0]
-          : next.find((t) => t.orgId === readSessionOrgId()) ?? next[0];
+          : next.find((t) => t.orgId === readStoredOrgId()) ?? next[0];
         if (pick) {
+          setOrg(pick.orgId);
           setStickyName(pick.name);
-          sessionStorage.setItem(SESSION_ORG_NAME_KEY, pick.name);
+          persistTenantOrg(pick.orgId, pick.name);
         }
+        setError(null);
+      } else if (token && user && user.role !== "SUPER_ADMIN") {
+        // Logged in but organisation list empty / inaccessible — clear sticky org so shell can sign out.
+        setError("Could not load organisation");
+        setStickyName("");
+        setOrg(0);
+        clearTenantSession();
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load organizations");
+      if (user && user.role !== "SUPER_ADMIN") {
+        setStickyName("");
+        setOrg(0);
+        clearTenantSession();
+      }
     } finally {
       setLoading(false);
     }
-  }, [user?.orgId, user?.role]);
+  }, [user?.orgId, user?.role, pinnedOrgId, user]);
 
   useEffect(() => {
     void reloadTenants();
@@ -225,45 +235,44 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (pinnedOrgId) {
       setOrg(pinnedOrgId);
+      persistTenantOrg(pinnedOrgId, stickyName || undefined);
       return;
     }
     if (!orgId && tenants.length > 0) {
-      setOrg(tenants[0].orgId);
+      const first = tenants[0]!;
+      setOrg(first.orgId);
+      persistTenantOrg(first.orgId, first.name);
     }
-  }, [pinnedOrgId, orgId, tenants]);
+  }, [pinnedOrgId, orgId, tenants, stickyName]);
 
   useEffect(() => {
     if (pinnedLocationId) setLocation(String(pinnedLocationId));
   }, [pinnedLocationId]);
 
   const org = useMemo(() => {
-    const want = pinnedOrgId || orgId || readSessionOrgId();
+    const want = pinnedOrgId || orgId || readStoredOrgId();
     const hit =
       tenants.find((t) => t.orgId === want) ??
       tenants.find((t) => t.orgId === Number(user?.orgId)) ??
       tenants[0];
     if (hit) return hit;
-    if (want > 0 && stickyName) {
+    // Keep known orgId after login even before the org list finishes loading.
+    if (want > 0) {
       return { ...EMPTY_TENANT, orgId: want, name: stickyName };
     }
     return EMPTY_TENANT;
   }, [tenants, orgId, pinnedOrgId, user?.orgId, stickyName]);
 
   const setOrgId = useCallback(
-    (id: number) => {
+    (id: number, name?: string) => {
       const next = pinnedOrgId || id;
       if (!next) return;
       setOrg(next);
       setLocation("all");
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem(SESSION_ORG_KEY, String(next));
-        sessionStorage.setItem(SESSION_LOC_KEY, "all");
-      }
-      const name = tenants.find((t) => t.orgId === next)?.name ?? stickyName;
-      if (name) {
-        setStickyName(name);
-        sessionStorage.setItem(SESSION_ORG_NAME_KEY, name);
-      }
+      writeTenantStored(TENANT_LOC_KEY, "all");
+      const resolved = String(name ?? "").trim() || tenants.find((t) => t.orgId === next)?.name || stickyName;
+      if (resolved) setStickyName(resolved);
+      persistTenantOrg(next, resolved);
     },
     [pinnedOrgId, tenants, stickyName],
   );
@@ -273,7 +282,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       if (pinnedLocationId) return;
       const v = String(id);
       setLocation(v);
-      if (typeof window !== "undefined") sessionStorage.setItem(SESSION_LOC_KEY, v);
+      writeTenantStored(TENANT_LOC_KEY, v);
     },
     [pinnedLocationId],
   );
@@ -289,6 +298,9 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     });
     setOrg(tenant.orgId);
     setLocation("all");
+    writeTenantStored(TENANT_LOC_KEY, "all");
+    persistTenantOrg(tenant.orgId, tenant.name);
+    if (tenant.name) setStickyName(tenant.name);
   }, []);
 
   const ensureTenantBySlug = useCallback(

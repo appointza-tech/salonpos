@@ -8,6 +8,8 @@ namespace Krios.Models.Krios
         public string name { get; set; } = "";
         public string code { get; set; } = "";
         public string city { get; set; } = "";
+        public string state { get; set; } = "";
+        public string pincode { get; set; } = "";
         public string address { get; set; } = "";
         public string phone { get; set; } = "";
         public string email { get; set; } = "";

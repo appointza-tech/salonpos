@@ -15,6 +15,8 @@ export type TenantCtx = {
   orgId: EntityId;
   locationId: EntityId | "all";
   outletName: string;
+  pricesIncludeGst?: boolean;
+  defaultGstRate?: number;
 };
 
 export type SaleCommand = {

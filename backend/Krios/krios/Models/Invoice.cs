@@ -78,6 +78,8 @@ namespace Krios.Models.Krios
         public List<string> couponCodes { get; set; } = new();
         public string outletName { get; set; } = "";
         public string clientRequestId { get; set; } = "";
+        public bool pricesIncludeGst { get; set; }
+        public decimal defaultGstRate { get; set; }
     }
 
     public class InvoiceDiscountLine

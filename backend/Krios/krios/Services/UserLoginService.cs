@@ -129,18 +129,20 @@ namespace Krios.Services.Krios
                 }));
             }
             var resolved = ScreenAccess.ResolvePermissions(grants, user.role);
-            var code = string.IsNullOrWhiteSpace(resolved.roleCode)
-                ? ScreenAccess.NormalizeCode(user.role)
-                : resolved.roleCode;
+            var code = ScreenAccess.IsSuperAdminRole(user.role) || ScreenAccess.IsSuperAdminRole(resolved.roleCode)
+                ? "SUPER_ADMIN"
+                : (string.IsNullOrWhiteSpace(resolved.roleCode)
+                    ? ScreenAccess.NormalizeCode(user.role)
+                    : resolved.roleCode);
             var res = new UserLoginRes
             {
                 userId = user.id,
                 email = CredentialUtil.NormalizeEmail(user.email),
                 name = user.name.Trim(),
                 role = code,
-                roleName = resolved.roleName,
-                viewPaths = resolved.view,
-                editPaths = resolved.edit,
+                roleName = code == "SUPER_ADMIN" ? "Super Admin" : resolved.roleName,
+                viewPaths = code == "SUPER_ADMIN" ? "all" : resolved.view,
+                editPaths = code == "SUPER_ADMIN" ? "all" : resolved.edit,
                 organizationId = resolvedOrgId,
                 orgId = resolvedOrgId,
                 locationId = user.locationId,

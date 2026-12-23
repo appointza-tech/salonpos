@@ -72,6 +72,8 @@ namespace Krios.Models.Krios
     public class CustomerPosLookupRes
     {
         public Customer? customer { get; set; }
+        /** Prefix matches when phone has 3–9 digits (POS typeahead). */
+        public List<Customer> candidates { get; set; } = new();
         public List<Membership> memberships { get; set; } = new();
         public List<MembershipPlan> membershipPlans { get; set; } = new();
         public List<MembershipUsage> membershipUsage { get; set; } = new();

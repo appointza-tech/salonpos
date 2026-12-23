@@ -39,6 +39,17 @@ public class ScreenAccessTests
     }
 
     [Fact]
+    public void ReceptionistFallbackWithoutRoleRowsUsesDeskPaths()
+    {
+        var resolved = ScreenAccess.ResolvePermissions(Array.Empty<RoleGrant>(), "Receptionist");
+        Assert.Equal("STAFF", resolved.roleCode);
+        Assert.Equal("Receptionist", resolved.roleName);
+        Assert.DoesNotContain("/reports", resolved.view);
+        Assert.Contains("/pos", resolved.view);
+        Assert.Contains("/appointments", resolved.view);
+    }
+
+    [Fact]
     public void AmbiguousStaffCodeUsesTheNarrowerIntersection()
     {
         var receptionist = string.Join(",", ScreenAccess.ReceptionistPaths);
@@ -69,7 +80,9 @@ public class ScreenAccessTests
         Assert.True(ScreenAccess.Allows(profile, "Customer", "Select"));
         Assert.True(ScreenAccess.Allows(profile, "Invoice", "Select"));
         Assert.True(ScreenAccess.Allows(profile, "Organization", "Select"));
-        Assert.True(ScreenAccess.ShouldClampLocation(profile, "Customer"));
+        Assert.False(ScreenAccess.ShouldClampLocation(profile, "Customer"));
+        Assert.True(ScreenAccess.ShouldClampLocation(profile, "Invoice"));
+        Assert.True(ScreenAccess.ShouldClampLocation(profile, "Service"));
         Assert.False(ScreenAccess.ShouldClampLocation(profile, "Role"));
     }
 

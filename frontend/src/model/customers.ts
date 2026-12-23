@@ -158,6 +158,7 @@ export class CustomerValidateWalkInCodeRes {
 
 export class CustomerPosLookupRes {
   customer: CustomerRes | null = null;
+  candidates: CustomerRes[] = [];
   memberships: Record<string, unknown>[] = [];
   membershipPlans: Record<string, unknown>[] = [];
   membershipUsage: Record<string, unknown>[] = [];

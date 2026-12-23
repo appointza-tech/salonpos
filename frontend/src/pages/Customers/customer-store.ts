@@ -21,7 +21,7 @@ export type UpsertCustomerInput = {
   extra?: Record<string, string | number>;
 };
 
-/** Find or create a customer by phone at this salon. Points from another salon are not reused. */
+/** Find or create a customer by phone for this organisation (shared across outlets). */
 export async function upsertCustomerByPhone(store: CustomerStore, input: UpsertCustomerInput): Promise<Row> {
   const existing = findCustomerByPhoneInOrg(
     store.db["customers"] ?? [],

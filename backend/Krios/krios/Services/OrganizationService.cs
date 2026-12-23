@@ -15,6 +15,7 @@ namespace Krios.Services.Krios
         private readonly IMemoryCache memoryCache;
         private readonly LocationService locationService;
         private static bool logoColumnReady;
+        private static bool planColumnReady;
 
         public OrganizationService(
             IDbProvider dbprovider,
@@ -37,19 +38,21 @@ namespace Krios.Services.Krios
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
             await EnsureLogoColumn(db);
+            await EnsurePlanColumn(db);
             return await SelectTransaction(db, req);
         }
 
         public async Task<List<Organization>> SelectTransaction(IDb db, OrganizationSelectReq req)
         {
             await EnsureLogoColumn(db);
+            await EnsurePlanColumn(db);
             const string query = @"
                 SELECT
                     id, ""orgId"", ""locationId"", name, slug, domain, website,
                     ""businessType"", ""brandColor"", logo, ""pointsPerRupee"", ""rupeesPerPoint"",
                     ""whatsappPhoneNumberId"", ""whatsappBusinessAccountId"", ""whatsappDisplayNumber"",
                     ""whatsappApiKey"", ""whatsappWebhookToken"", ""whatsappApiVersion"", ""whatsappConnected"",
-                    status, createdby, createdon, updatedby, updatedon,
+                    status, plan, createdby, createdon, updatedby, updatedon,
                     ""earnUnitRupees"", ""pointsPerUnit"", ""loyaltyMinSpend"",
                     ""rewardWheelWeights"", ""rewardScratchWeights"", ""rewardCustomerTierWeights"",
                     ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings""
@@ -98,13 +101,14 @@ namespace Krios.Services.Krios
         public async Task InsertTransaction(IDb db, Organization org)
         {
             await EnsureLogoColumn(db);
+            await EnsurePlanColumn(db);
             const string query = @"
                 INSERT INTO organizations (
                     ""orgId"", ""locationId"", name, slug, domain, website,
                     ""businessType"", ""brandColor"", logo, ""pointsPerRupee"", ""rupeesPerPoint"",
                     ""whatsappPhoneNumberId"", ""whatsappBusinessAccountId"", ""whatsappDisplayNumber"",
                     ""whatsappApiKey"", ""whatsappWebhookToken"", ""whatsappApiVersion"", ""whatsappConnected"",
-                    status, createdby, createdon, updatedby, updatedon,
+                    status, plan, createdby, createdon, updatedby, updatedon,
                     ""earnUnitRupees"", ""pointsPerUnit"", ""loyaltyMinSpend"",
                     ""rewardWheelWeights"", ""rewardScratchWeights"", ""rewardCustomerTierWeights"",
                     ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings""
@@ -114,7 +118,7 @@ namespace Krios.Services.Krios
                     @businessType, @brandColor, @logo, @pointsPerRupee, @rupeesPerPoint,
                     @whatsappPhoneNumberId, @whatsappBusinessAccountId, @whatsappDisplayNumber,
                     @whatsappApiKey, @whatsappWebhookToken, @whatsappApiVersion, @whatsappConnected,
-                    @status, @createdby, @createdon, @updatedby, @updatedon,
+                    @status, @plan, @createdby, @createdon, @updatedby, @updatedon,
                     @earnUnitRupees, @pointsPerUnit, @loyaltyMinSpend,
                     @rewardWheelWeights, @rewardScratchWeights, @rewardCustomerTierWeights,
                     @publicBookingShowPrizeWheel, @publicBookingShowScratchCard, @walkInRewardMode, @bookingRules, @referralRules, @growthClaimPool, @billSettings
@@ -125,6 +129,7 @@ namespace Krios.Services.Krios
             var today = DateTime.UtcNow.Date;
             var actor = requeststate.usercontext.id > 0 ? requeststate.usercontext.id.ToString() : "system";
             org.status = string.IsNullOrWhiteSpace(org.status) ? "Active" : org.status;
+            org.plan = NormalizePlan(org.plan);
             org.createdon = today;
             org.updatedon = today;
             org.createdby = actor;
@@ -177,7 +182,20 @@ namespace Krios.Services.Krios
         public async Task UpdateTransaction(IDb db, Organization org)
         {
             await EnsureLogoColumn(db);
-            org.logo = await assetService.StoreImageId(db, org.orgId > 0 ? org.orgId : org.id, org.logo, "logo");
+            await EnsurePlanColumn(db);
+            var requestedLogo = (org.logo ?? "").Trim();
+            var storedLogo = await assetService.StoreImageId(db, org.orgId > 0 ? org.orgId : org.id, org.logo, "logo");
+            // Bill-settings saves can re-post a bad/oversized data URL; keep the DB logo instead of clearing it.
+            if (string.IsNullOrEmpty(storedLogo) &&
+                requestedLogo.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            {
+                org.logo = await ReadExistingLogo(db, org.id);
+            }
+            else
+            {
+                org.logo = storedLogo;
+            }
+            org.plan = NormalizePlan(org.plan);
             const string query = @"
                 UPDATE organizations SET
                     ""orgId"" = @orgId,
@@ -199,6 +217,7 @@ namespace Krios.Services.Krios
                     ""whatsappApiVersion"" = @whatsappApiVersion,
                     ""whatsappConnected"" = @whatsappConnected,
                     status = @status,
+                    plan = @plan,
                     updatedby = @updatedby,
                     updatedon = @updatedon,
                     ""earnUnitRupees"" = @earnUnitRupees,
@@ -274,6 +293,7 @@ namespace Krios.Services.Krios
                 whatsappApiVersion = reader["whatsappApiVersion"]?.ToString() ?? "",
                 whatsappConnected = reader["whatsappConnected"]?.ToString() ?? "",
                 status = reader["status"]?.ToString() ?? "",
+                plan = NormalizePlan(ReadString(reader, "plan")),
                 createdby = reader["createdby"]?.ToString() ?? "",
                 createdon = ReadDate(reader, "createdon"),
                 updatedby = reader["updatedby"]?.ToString() ?? "",
@@ -318,6 +338,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "whatsappApiVersion", DbTypes.Types.String).Value = org.whatsappApiVersion ?? "";
             db.AddParameter(cmd, "whatsappConnected", DbTypes.Types.String).Value = org.whatsappConnected ?? "";
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = org.status ?? "";
+            db.AddParameter(cmd, "plan", DbTypes.Types.String).Value = NormalizePlan(org.plan);
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = org.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = org.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = org.updatedby ?? "";
@@ -347,6 +368,40 @@ namespace Krios.Services.Krios
             var walkIn = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""walkInRewardMode"" text DEFAULT '';");
             await db.ExecuteNonQuery(walkIn);
             logoColumnReady = true;
+        }
+
+        private static async Task EnsurePlanColumn(IDb db)
+        {
+            if (planColumnReady) return;
+            try
+            {
+                var cmd = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS plan VARCHAR(255) DEFAULT 'Growth';");
+                await db.ExecuteNonQuery(cmd);
+                planColumnReady = true;
+            }
+            catch
+            {
+                // Column may already exist; Map uses a safe reader.
+            }
+        }
+
+        private static string NormalizePlan(string? plan)
+        {
+            var raw = (plan ?? "").Trim();
+            if (raw.Equals("Starter", StringComparison.OrdinalIgnoreCase)) return "Starter";
+            if (raw.Equals("Enterprise", StringComparison.OrdinalIgnoreCase)) return "Enterprise";
+            return "Growth";
+        }
+
+        private static async Task<string> ReadExistingLogo(IDb db, long id)
+        {
+            if (id <= 0) return "";
+            var cmd = db.GetCommand(@"SELECT logo FROM organizations WHERE id = @id");
+            db.AddParameter(cmd, "id", DbTypes.Types.Long).Value = id;
+            using var reader = await db.Execute(cmd);
+            if (await reader.ReadAsync())
+                return reader["logo"]?.ToString() ?? "";
+            return "";
         }
 
         private static string ReadString(DbDataReader reader, string column)

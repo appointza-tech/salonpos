@@ -29,6 +29,15 @@ export function rowsAtLocation(rows: Row[], orgId: EntityId, locationId: EntityI
   return here.length ? here : orgRows;
 }
 
+/** Services belong to one outlet — no org-wide fallback, no unassigned rows. */
+export function servicesAtOutlet(rows: Row[], orgId: EntityId, locationId: EntityId | string) {
+  const want = String(locationId ?? "").trim();
+  if (!want || want === "0" || want === "all") return [];
+  return rows.filter(
+    (r) => String(r["orgId"]) === String(orgId) && String(r["locationId"]) === want,
+  );
+}
+
 export function isBookableStaff(row: Row) {
   const status = String(row["status"] ?? "").trim().toLowerCase();
   return status === "" || status === "active";

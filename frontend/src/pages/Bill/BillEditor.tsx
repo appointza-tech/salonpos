@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,14 +6,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useCollection } from "@/store";
 import { useTenant } from "@/tenant";
 import {
-  GST_RATES,
   LOGO_SIZE_MAX,
   LOGO_SIZE_MIN,
   LOGO_SIZE_OPTIONS,
+  clampLogoSize,
+  franchiseGst,
   invoiceDisplayId,
+  mergeFranchiseGstin,
   useBillSettings,
   type BillSettings,
 } from "@/pages/Settings/bill-settings";
@@ -21,31 +23,77 @@ import { BillPreview, sampleBillLines } from "@/pages/Bill/BillPreview";
 import { formatBillDate, printSalonBill } from "@/pages/Bill/print-bill";
 
 export function BillEditor() {
-  const { org } = useTenant();
-  const { settings, save } = useBillSettings();
+  const { org, location, locationId } = useTenant();
+  const { settings, save, locationId: billLocationId, headerLocationId } = useBillSettings();
+  const { rows: franchises } = useCollection("franchises");
   const [form, setForm] = useState<BillSettings>(settings);
+  const outletLabel =
+    location?.name ??
+    org.locations.find((l) => String(l.locationId) === String(billLocationId))?.name ??
+    "Main outlet";
+  const outletGst = useMemo(
+    () => franchiseGst(franchises, billLocationId),
+    [franchises, billLocationId],
+  );
+  const previewSettings = useMemo(
+    () => mergeFranchiseGstin(form, franchises, billLocationId),
+    [form, franchises, billLocationId],
+  );
 
   useEffect(() => setForm(settings), [settings]);
 
-  function persist() {
-    save(form);
-    toast.success("Bill saved");
+  function setLogoSize(px: number) {
+    const logoSize = clampLogoSize(px);
+    setForm((p) => ({ ...p, logoSize }));
+  }
+
+  async function persist() {
+    if (headerLocationId === "all" && org.locations.length > 1) {
+      toast.message("Select an outlet in the header first", {
+        description: "Bill layout (address, logo) is saved per outlet. GSTIN and GST % are set on Outlets.",
+      });
+    }
+    try {
+      // GST lives on Outlets only — never persist GST fields from Bill settings.
+      await save({
+        ...form,
+        logoSize: clampLogoSize(form.logoSize),
+        gstin: "",
+        defaultGstRate: 5,
+        pricesIncludeGst: false,
+      });
+      toast.success(`Bill saved for ${outletLabel}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save bill settings");
+    }
   }
 
   return (
     <div className="space-y-4">
+      <p className="text-sm text-muted-foreground print:hidden">
+        Editing bill for outlet <span className="font-medium text-foreground">{outletLabel}</span>
+        {headerLocationId === "all" ? " (using first outlet — pick one in the header to edit another)." : ""}.
+        GSTIN, GST %, and include/exclude come from{" "}
+        <span className="font-medium text-foreground">Outlets</span>
+        {outletGst.gstin || outletGst.gstRate != null
+          ? ` (${outletGst.gstin || "no GSTIN"} · ${outletGst.gstRate}% · ${
+              outletGst.pricesIncludeGst ? "Include GST" : "Exclude GST"
+            })`
+          : ""}
+        .
+      </p>
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button
           type="button"
           variant="outline"
           onClick={() => {
             const ok = printSalonBill({
-              settings: form,
+              settings: previewSettings,
               salonName: org.name,
               logo: org.logo,
               billNo: invoiceDisplayId("1024", form.invoicePrefix),
               date: formatBillDate(),
-              lines: sampleBillLines(form.defaultGstRate),
+              lines: sampleBillLines(previewSettings.defaultGstRate),
               payment: "Cash",
             });
             if (!ok) toast.error("Could not open the print dialog");
@@ -61,7 +109,7 @@ export function BillEditor() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
         <div className="rounded-xl border border-border bg-muted/40 p-3 print:border-0 print:bg-transparent print:p-0">
           <BillPreview
-            settings={form}
+            settings={previewSettings}
             salonName={org.name}
             logo={org.logo}
             billNo={invoiceDisplayId("1024", form.invoicePrefix)}
@@ -131,18 +179,6 @@ export function BillEditor() {
             />
           </div>
           <div>
-            <Label htmlFor="bill-gstin" className="mb-1.5">
-              GSTIN
-            </Label>
-            <Input
-              id="bill-gstin"
-              value={form.gstin}
-              maxLength={15}
-              placeholder="34BLKPB0626B2ZU"
-              onChange={(e) => setForm((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))}
-            />
-          </div>
-          <div>
             <Label htmlFor="bill-pan" className="mb-1.5">
               PAN
             </Label>
@@ -181,24 +217,6 @@ export function BillEditor() {
               onChange={(e) => setForm((p) => ({ ...p, invoicePrefix: e.target.value.toUpperCase() }))}
             />
           </div>
-          <div>
-            <Label className="mb-1.5">Default GST %</Label>
-            <Select
-              value={String(form.defaultGstRate)}
-              onValueChange={(v) => setForm((p) => ({ ...p, defaultGstRate: Number(v) }))}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {GST_RATES.map((rate) => (
-                  <SelectItem key={rate} value={rate}>
-                    {rate}%
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           <div className="sm:col-span-2">
             <Label htmlFor="bill-footer" className="mb-1.5">
               Footer
@@ -229,17 +247,20 @@ export function BillEditor() {
             <div className="sm:col-span-2 space-y-2">
               <Label className="mb-1.5">Logo size</Label>
               <div className="flex flex-wrap gap-2">
-                {LOGO_SIZE_OPTIONS.map((opt) => (
-                  <Button
-                    key={opt.id}
-                    type="button"
-                    size="sm"
-                    variant={form.logoSize === opt.px ? "default" : "outline"}
-                    onClick={() => setForm((p) => ({ ...p, logoSize: opt.px }))}
-                  >
-                    {opt.label}
-                  </Button>
-                ))}
+                {LOGO_SIZE_OPTIONS.map((opt) => {
+                  const active = clampLogoSize(form.logoSize) === opt.px;
+                  return (
+                    <Button
+                      key={opt.id}
+                      type="button"
+                      size="sm"
+                      variant={active ? "default" : "outline"}
+                      onClick={() => setLogoSize(opt.px)}
+                    >
+                      {opt.label}
+                    </Button>
+                  );
+                })}
               </div>
               <div className="flex items-center gap-3">
                 <span className="text-xs text-muted-foreground w-12">Small</span>
@@ -247,10 +268,10 @@ export function BillEditor() {
                   type="range"
                   min={LOGO_SIZE_MIN}
                   max={LOGO_SIZE_MAX}
-                  value={form.logoSize}
+                  value={clampLogoSize(form.logoSize)}
                   className="w-full accent-primary"
                   aria-label="Logo size"
-                  onChange={(e) => setForm((p) => ({ ...p, logoSize: Number(e.target.value) }))}
+                  onChange={(e) => setLogoSize(Number(e.target.value))}
                 />
                 <span className="text-xs text-muted-foreground w-10 text-right">Big</span>
               </div>

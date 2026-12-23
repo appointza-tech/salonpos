@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useBillSettings, invoiceDisplayId } from "@/pages/Settings/bill-settings";
 import { invoiceDiscountTotal } from "@/pages/Reports/sales-analytics";
-import { printInvoiceRow } from "@/pages/Bill/print-bill";
+import { printStoredInvoice } from "@/pages/Bill/print-bill";
 import { claimedRewardsForInvoice } from "@/pages/Invoices/invoice-claimed-rewards";
 import { invoiceService } from "@/services/invoice.service";
 import { toRow } from "@/entity-row";
@@ -22,6 +22,10 @@ export function InvoiceDetailPage() {
   const { allRows, reloadCollections, applyCache } = useData();
   const { org, orgId, loading: tenantLoading } = useTenant();
   const { settings } = useBillSettings();
+  const orgRow = useMemo(
+    () => (allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(orgId)),
+    [allRows, orgId],
+  );
   const [fetching, setFetching] = useState(true);
   const [fetched, setFetched] = useState<Row | null>(null);
 
@@ -124,12 +128,14 @@ export function InvoiceDetailPage() {
           variant="outline"
           size="sm"
           onClick={() => {
-            const url = `/invoices/${invoiceId}/print`;
-            const pop = window.open(url, "_blank", "noopener,noreferrer");
-            if (!pop) {
-              const ok = printInvoiceRow(row, settings, org.name, org.logo, allRows);
-              if (!ok) toast.error("Could not open the print dialog");
-            }
+            const ok = printStoredInvoice(row, {
+              orgRow,
+              orgId,
+              salonName: org.name,
+              logo: org.logo,
+              db: allRows,
+            });
+            if (!ok) toast.error("Allow pop-ups to print this invoice");
           }}
         >
           <Printer className="size-4" /> Print

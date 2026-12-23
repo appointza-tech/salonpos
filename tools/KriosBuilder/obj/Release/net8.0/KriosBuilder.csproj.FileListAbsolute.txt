@@ -13,3 +13,4 @@ d:\aravindan\project\freelancer\salonpos\tools\KriosBuilder\obj\Release\net8.0\r
 d:\aravindan\project\freelancer\salonpos\tools\KriosBuilder\obj\Release\net8.0\TakeBuild.pdb
 d:\aravindan\project\freelancer\salonpos\tools\KriosBuilder\obj\Release\net8.0\KriosBuilder.genruntimeconfig.cache
 d:\aravindan\project\freelancer\salonpos\tools\KriosBuilder\obj\Release\net8.0\ref\TakeBuild.dll
+D:\aravindan\project\freelancer\salonpos\tools\KriosBuilder\obj\Release\net8.0\KriosBui.52D1DC57.Up2Date

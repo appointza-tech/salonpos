@@ -8,16 +8,23 @@ import { CrudPage, type ModuleDef } from "@/components/CrudPage";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { useAuth } from "@/hooks/useAuth";
 import { useCollection, useData, type Row } from "@/store";
+import {
+  franchiseGst,
+  outletGstPriceHint,
+  outletServicePriceLabel,
+} from "@/pages/Settings/bill-settings";
 import { parseProductNeeds, serializeProductNeeds, recipesForService, SERVICE_PRODUCTS } from "@/pages/Services/service-recipe";
 import { useStockService } from "@/pages/Inventory/stock";
 
 const title = "Service Catalogue";
-const description = "Maintain the salon service catalogue with pricing, GST slabs, commissions and combo packages.";
+const description =
+  "Create services per outlet. Enter price as include or exclude GST based on that outlet’s Outlets setting; GST % also comes from Outlets.";
 
 const servicesModule: ModuleDef = {
   key: "services",
   title: "Service Catalogue",
-  subtitle: "Single services and combos with pricing, GST slabs and commission rates.",
+  subtitle:
+    "Each service belongs to one outlet. Set price to match that outlet’s Include GST / Exclude GST under Outlets — POS bills use the same mode.",
   idPrefix: "S-",
   fields: [
     { name: "type", label: "Type", type: "select", options: ["Single", "Combo"], table: true, badge: true },
@@ -26,9 +33,8 @@ const servicesModule: ModuleDef = {
     { name: "category", label: "Category", type: "select", options: ["Hair", "Skin", "Grooming", "Bridal", "Spa"], table: true },
     { name: "duration", label: "Duration (min)", type: "number", table: true },
     { name: "price", label: "Price", type: "number", money: true, table: true },
-    { name: "gstRate", label: "GST %", type: "select", options: ["0", "5", "12", "18", "28"] },
     { name: "commission", label: "Commission %", type: "number", table: true },
-    { name: "outlet", label: "Available at", type: "select", options: ["All"] },
+    { name: "outlet", label: "Outlet", type: "select", options: [], table: true },
     { name: "active", label: "Active", type: "select", options: ["Yes", "No"], table: true, badge: true },
   ],
 };
@@ -204,6 +210,7 @@ export function Page() {
   const { user } = useAuth();
   const { allRows, create, remove, orgId } = useData();
   const { rows: assets } = useCollection("assets");
+  const { rows: franchises } = useCollection("franchises");
   const isStylist = user?.role === "STYLIST";
   const orgAssets = assets.filter((a) => String(a["orgId"]) === String(orgId));
 
@@ -236,14 +243,25 @@ export function Page() {
       canCreate={!isStylist}
       canDelete={!isStylist}
       canEdit={!isStylist}
-      prepareNew={(row) => ({
-        ...row,
-        type: row["type"] || "Single",
-        gstRate: row["gstRate"] || "18",
-        commission: row["commission"] ?? 0,
-        comboItems: row["comboItems"] ?? "",
-        productNeeds: row["productNeeds"] ?? "",
-      })}
+      prepareNew={(row) => {
+        const gst = franchiseGst(franchises, row["locationId"]);
+        return {
+          ...row,
+          type: row["type"] || "Single",
+          commission: row["commission"] ?? 0,
+          comboItems: row["comboItems"] ?? "",
+          productNeeds: row["productNeeds"] ?? "",
+          active: row["active"] || "Yes",
+          gstRate: gst.gstRate,
+        };
+      }}
+      prepareSave={(row) => {
+        const gst = franchiseGst(franchises, row["locationId"]);
+        return {
+          ...row,
+          gstRate: gst.gstRate,
+        };
+      }}
       extraToolbar={
         isStylist
           ? undefined
@@ -263,7 +281,40 @@ export function Page() {
           <ProductNeedsPicker editing={editing} setEditing={setEditing} />
         </>
       )}
+      displayValue={(field, row) => {
+        if (field.name !== "price") return undefined;
+        const amount = Number(row["price"] ?? 0).toLocaleString("en-IN");
+        const hint = outletGstPriceHint(franchises, row["locationId"]);
+        return `₹${amount} · ${hint}`;
+      }}
       renderFormField={(field, editing, setEditing) => {
+        if (field.name === "price") {
+          const locId = editing["locationId"];
+          const gst = franchiseGst(franchises, locId);
+          const label = outletServicePriceLabel(franchises, locId);
+          return (
+            <div>
+              <Label htmlFor="price" className="mb-1.5">
+                {label}
+              </Label>
+              <Input
+                id="price"
+                type="number"
+                min={0}
+                value={editing["price"] ?? ""}
+                onChange={(e) => setEditing({ ...editing, price: e.target.value === "" ? "" : Number(e.target.value) })}
+              />
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {gst.gstRate <= 0
+                  ? "This outlet has GST % = 0 — enter the final price."
+                  : gst.pricesIncludeGst
+                    ? `Outlet is Include GST (${gst.gstRate}%). Enter the tax-in price customers pay; POS will extract GST on the bill.`
+                    : `Outlet is Exclude GST (${gst.gstRate}%). Enter the price before tax; POS will add GST on the bill.`}{" "}
+                Change Include/Exclude under Outlets.
+              </p>
+            </div>
+          );
+        }
         if (field.name !== "imageId") return undefined;
         const current = String(editing["imageId"] ?? "");
         return (
@@ -299,13 +350,16 @@ export function Page() {
         return <ServiceThumb imageId={row["imageId"]} name={String(row["name"] ?? "")} size={36} />;
       }}
       validate={(row) => {
+        const loc = Number(row["locationId"]);
+        if (!Number.isFinite(loc) || loc <= 0) {
+          return "Pick an outlet — every service must belong to a location.";
+        }
         if (!String(row["name"] ?? "").trim()) return "Service name is required.";
         if (String(row["type"]) !== "Combo") return null;
         const count = String(row["comboItems"] ?? "")
           .split(",")
           .filter(Boolean).length;
         if (count < 2) return "A combo needs at least two services.";
-        if (!String(row["name"] ?? "").trim()) return "Give the combo a name.";
         return null;
       }}
       onSaved={(row) => syncRecipes(row)}

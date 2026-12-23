@@ -6,17 +6,13 @@ export function normalizePhone(phone: string) {
   return phone.replace(/\D/g, "").slice(-10);
 }
 
-/** Same phone at two outlets is two profiles. Pass locationId to keep one outlet. */
+/** Organisation customers (usable at every outlet). locationId is ignored. */
 export function customersForOutlet(
   customers: Row[],
   orgId: EntityId | number,
-  locationId?: EntityId | number | "all",
+  _locationId?: EntityId | number | "all",
 ) {
-  return customers.filter((c) => {
-    if (String(c["orgId"]) !== String(orgId)) return false;
-    if (!locationId || locationId === "all") return true;
-    return String(c["locationId"]) === String(locationId);
-  });
+  return customers.filter((c) => String(c["orgId"]) === String(orgId));
 }
 
 export function customersForOrg(db: Db, orgId: EntityId) {
@@ -24,17 +20,30 @@ export function customersForOrg(db: Db, orgId: EntityId) {
 }
 
 /**
- * Find customer by phone within an outlet scope.
- * Pass locationId to match the org+outlet profile used for POS, walk-in and bookings.
+ * Find customer by phone in the given list (organisation-wide).
+ * locationId is unused — one mobile is one customer for the org.
  */
-export function findCustomerByPhone(customers: Row[], phone: string, locationId?: EntityId | number | "all") {
+export function findCustomerByPhone(customers: Row[], phone: string, _locationId?: EntityId | number | "all") {
   const digits = normalizePhone(phone);
   if (digits.length < 10) return null;
-  const pool =
-    locationId !== undefined && locationId !== null && locationId !== "" && locationId !== "all"
-      ? customers.filter((c) => String(c["locationId"]) === String(locationId))
-      : customers;
-  return pool.find((c) => normalizePhone(String(c["phone"] ?? "")) === digits) ?? null;
+  return customers.find((c) => normalizePhone(String(c["phone"] ?? "")) === digits) ?? null;
+}
+
+/** Prefix search (3+ digits) across the org — POS typeahead. */
+export function customersByPhonePrefix(
+  customers: Row[],
+  phone: string,
+  orgId: EntityId | number,
+  limit = 8,
+) {
+  const digits = normalizePhone(phone);
+  if (digits.length < 3) return [];
+  const hits = customers.filter((c) => {
+    if (String(c["orgId"]) !== String(orgId)) return false;
+    const stored = normalizePhone(String(c["phone"] ?? ""));
+    return stored.startsWith(digits) || stored === digits;
+  });
+  return hits.slice(0, limit);
 }
 
 /** Every org profile for this mobile — Growth claim and POS share this wallet set. */
@@ -50,28 +59,19 @@ export function customersByPhoneInOrg(
   );
 }
 
-/** One phone can have a separate profile per salon. Points stay on that salon’s row only. */
+/** One mobile number is one customer for the organisation, at every outlet. */
 export function findCustomerByPhoneInOrg(
   customers: Row[],
   phone: string,
   orgId: EntityId | number,
-  locationId?: EntityId | number | "all",
-  outlet?: string,
+  _locationId?: EntityId | number | "all",
+  _outlet?: string,
 ) {
-  const digits = normalizePhone(phone);
-  if (digits.length < 10) return null;
   const matches = customersByPhoneInOrg(customers, phone, orgId);
   if (matches.length === 0) return null;
-  const scoped =
-    locationId !== undefined && locationId !== null && locationId !== "" && locationId !== "all"
-      ? matches.filter((c) => String(c["locationId"]) === String(locationId))
-      : matches;
-  if (scoped.length === 0) return null;
-  const outletName = (outlet ?? "").trim().toLowerCase();
-  return [...scoped].sort((a, b) => {
-    const aOut = outletName && String(a["outlet"] ?? "").trim().toLowerCase() === outletName ? 1 : 0;
-    const bOut = outletName && String(b["outlet"] ?? "").trim().toLowerCase() === outletName ? 1 : 0;
-    if (aOut !== bOut) return bOut - aOut;
+  return [...matches].sort((a, b) => {
+    const points = Number(b["points"] ?? 0) - Number(a["points"] ?? 0);
+    if (points) return points;
     return String(b["lastVisit"] ?? "").localeCompare(String(a["lastVisit"] ?? ""));
   })[0];
 }
@@ -104,7 +104,7 @@ export function hasDuplicatePhoneAtOutlet(
 ) {
   const digits = normalizePhone(phone);
   if (digits.length < 10) return false;
-  return customersForOutlet(customers, orgId, locationId).some((c) => {
+  return customersForOutlet(customers, orgId).some((c) => {
     if (excludeId !== undefined && String(c.id) === String(excludeId)) return false;
     return normalizePhone(String(c["phone"] ?? "")) === digits;
   });

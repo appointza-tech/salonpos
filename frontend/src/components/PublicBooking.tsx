@@ -22,7 +22,7 @@ import { publicSlug, useTenant } from "@/tenant";
 import { usePublicSalonBootstrap } from "@/hooks/usePublicSalonBootstrap";
 import { publicSalonService } from "@/services/public-salon.service";
 import { authTokenStore } from "@/utils/auth-token.util";
-import { dbWithRow, isBookableStaff, isPublishedService, isRowActive, isSlotFree, openingWindow, rowsAtLocation, serviceDurationMinutes, slotTimestamp, slotsInWindow, staffLeaveOnDate } from "@/pages/Book/booking";
+import { dbWithRow, isBookableStaff, isPublishedService, isRowActive, isSlotFree, openingWindow, rowsAtLocation, serviceDurationMinutes, servicesAtOutlet, slotTimestamp, slotsInWindow, staffLeaveOnDate } from "@/pages/Book/booking";
 import { resolveLocationQuery } from "@/pages/Book/location-resolve";
 import { validateAppointmentBooking } from "@/pages/Pos/business/appointment-service";
 import { addCalendarMonths } from "@/pages/Memberships/membership";
@@ -146,7 +146,7 @@ export function PublicBooking({
   useEffect(() => {
     if (!onPublicSalonRoute) return;
     const name = String(orgRow?.["name"] ?? activeOrg.name ?? "").trim();
-    if (!name || name === "No organization") return;
+    if (!name) return;
     document.title = `${name} — Book online`;
   }, [onPublicSalonRoute, orgRow, activeOrg.name]);
   const bookingFeatures = useMemo(
@@ -245,7 +245,7 @@ export function PublicBooking({
 
   const services = useMemo(
     () =>
-      rowsAtLocation(allRows["services"] ?? [], activeOrgId, location?.locationId ?? "").filter(isPublishedService),
+      servicesAtOutlet(allRows["services"] ?? [], activeOrgId, location?.locationId ?? "").filter(isPublishedService),
     [allRows, activeOrgId, location?.locationId],
   );
   const staff = useMemo(

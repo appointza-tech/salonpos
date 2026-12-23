@@ -12,6 +12,9 @@ namespace Krios.Services.Krios
         private readonly RequestState requeststate;
         private readonly LocationService locationService;
         private static bool addressColumnReady;
+        private static bool statePincodeReady;
+        private static bool gstRateColumnReady;
+        private static bool pricesIncludeGstColumnReady;
         private static readonly HashSet<long> linkedOrgs = new();
 
         public FranchiseService(
@@ -36,10 +39,13 @@ namespace Krios.Services.Krios
         public async Task<List<Franchise>> SelectTransaction(IDb db, FranchiseSelectReq req)
         {
             await EnsureAddressColumn(db);
+            await EnsureStatePincodeColumns(db);
+            await EnsureGstRateColumn(db);
+            await EnsurePricesIncludeGstColumn(db);
             if (req.orgId > 0)
                 await EnsureOutletLocations(db, req.orgId);
             const string query = @"
-                SELECT id, ""orgId"", ""locationId"", name, type, address, city, owner, phone, gstin, royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
                 FROM franchises
             ";
 
@@ -80,13 +86,16 @@ namespace Krios.Services.Krios
         public async Task InsertTransaction(IDb db, Franchise entity)
         {
             await EnsureAddressColumn(db);
+            await EnsureStatePincodeColumns(db);
+            await EnsureGstRateColumn(db);
+            await EnsurePricesIncludeGstColumn(db);
             await CreateOutletLocation(db, entity);
             const string query = @"
                 INSERT INTO franchises (
-                    ""orgId"", ""locationId"", name, type, address, city, owner, phone, gstin, royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @name, @type, @address, @city, @owner, @phone, @gstin, @royalty, @goLive, @status, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @name, @type, @address, @city, @state, @pincode, @owner, @phone, @gstin, @gstRate, @pricesIncludeGst, @royalty, @goLive, @status, @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -118,6 +127,9 @@ namespace Krios.Services.Krios
         public async Task<bool> UpdateTransaction(IDb db, Franchise entity)
         {
             await EnsureAddressColumn(db);
+            await EnsureStatePincodeColumns(db);
+            await EnsureGstRateColumn(db);
+            await EnsurePricesIncludeGstColumn(db);
             await SyncOutletLocation(db, entity);
             const string query = @"
                 UPDATE franchises SET
@@ -127,9 +139,13 @@ namespace Krios.Services.Krios
                     type = @type,
                     address = @address,
                     city = @city,
+                    state = @state,
+                    pincode = @pincode,
                     owner = @owner,
                     phone = @phone,
                     gstin = @gstin,
+                    ""gstRate"" = @gstRate,
+                    ""pricesIncludeGst"" = @pricesIncludeGst,
                     royalty = @royalty,
                     ""goLive"" = @goLive,
                     status = @status,
@@ -185,10 +201,14 @@ namespace Krios.Services.Krios
                 type = reader["type"]?.ToString() ?? "",
                 address = reader["address"]?.ToString() ?? "",
                 city = reader["city"]?.ToString() ?? "",
+                state = ReadString(reader, "state"),
+                pincode = ReadString(reader, "pincode"),
                 owner = reader["owner"]?.ToString() ?? "",
                 phone = reader["phone"]?.ToString() ?? "",
                 gstin = reader["gstin"]?.ToString() ?? "",
-                royalty = ReadDecimal(reader, "royalty"),
+                gstRate = ReadDecimalSafe(reader, "gstRate", 5),
+                pricesIncludeGst = ReadBoolSafe(reader, "pricesIncludeGst", false),
+                royalty = ReadDecimalSafe(reader, "royalty", 0),
                 goLive = ReadDate(reader, "goLive"),
                 status = reader["status"]?.ToString() ?? "",
                 createdby = reader["createdby"]?.ToString() ?? "",
@@ -208,9 +228,13 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "type", DbTypes.Types.String).Value = entity.type ?? "";
             db.AddParameter(cmd, "address", DbTypes.Types.String).Value = entity.address ?? "";
             db.AddParameter(cmd, "city", DbTypes.Types.String).Value = entity.city ?? "";
+            db.AddParameter(cmd, "state", DbTypes.Types.String).Value = entity.state ?? "";
+            db.AddParameter(cmd, "pincode", DbTypes.Types.String).Value = entity.pincode ?? "";
             db.AddParameter(cmd, "owner", DbTypes.Types.String).Value = entity.owner ?? "";
             db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = entity.phone ?? "";
             db.AddParameter(cmd, "gstin", DbTypes.Types.String).Value = entity.gstin ?? "";
+            db.AddParameter(cmd, "gstRate", DbTypes.Types.Decimal).Value = entity.gstRate;
+            db.AddParameter(cmd, "pricesIncludeGst", DbTypes.Types.Boolean).Value = entity.pricesIncludeGst && entity.gstRate > 0;
             db.AddParameter(cmd, "royalty", DbTypes.Types.Decimal).Value = entity.royalty;
             db.AddParameter(cmd, "goLive", DbTypes.Types.Date).Value = entity.goLive ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
@@ -242,9 +266,12 @@ namespace Krios.Services.Krios
                 }
             }
 
+            await EnsureStatePincodeColumns(db);
+            await EnsureGstRateColumn(db);
+            await EnsurePricesIncludeGstColumn(db);
             var rows = new List<Franchise>();
             var frCmd = db.GetCommand(@"
-                SELECT id, ""orgId"", ""locationId"", name, type, address, city, owner, phone, gstin, royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
                 FROM franchises
                 WHERE ""orgId"" = @orgId AND status <> 'Inactive'
                 ORDER BY id");
@@ -290,6 +317,8 @@ namespace Krios.Services.Krios
                 name = string.IsNullOrWhiteSpace(entity.name) ? "Outlet" : entity.name.Trim(),
                 code = await UniqueLocationCode(db, entity.orgId, MakeCode(entity.name)),
                 city = entity.city ?? "",
+                state = entity.state ?? "",
+                pincode = entity.pincode ?? "",
                 address = entity.address ?? "",
                 phone = entity.phone ?? "",
                 email = defaults.email,
@@ -313,10 +342,13 @@ namespace Krios.Services.Krios
         private async Task PatchLocation(IDb db, Franchise entity)
         {
             if (entity.locationId <= 0) return;
+            await LocationService.EnsureStatePincodeColumns(db);
             var cmd = db.GetCommand(@"
                 UPDATE locations SET
                     name = @name,
                     city = @city,
+                    state = @state,
+                    pincode = @pincode,
                     address = @address,
                     phone = @phone,
                     status = @status,
@@ -325,6 +357,8 @@ namespace Krios.Services.Krios
             ");
             db.AddParameter(cmd, "name", DbTypes.Types.String).Value = entity.name ?? "";
             db.AddParameter(cmd, "city", DbTypes.Types.String).Value = entity.city ?? "";
+            db.AddParameter(cmd, "state", DbTypes.Types.String).Value = entity.state ?? "";
+            db.AddParameter(cmd, "pincode", DbTypes.Types.String).Value = entity.pincode ?? "";
             db.AddParameter(cmd, "address", DbTypes.Types.String).Value = entity.address ?? "";
             db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = entity.phone ?? "";
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = LocationStatusFor(entity.status);
@@ -437,16 +471,88 @@ namespace Krios.Services.Krios
             addressColumnReady = true;
         }
 
+        public static async Task EnsureStatePincodeColumns(IDb db)
+        {
+            if (statePincodeReady) return;
+            var stateCmd = db.GetCommand(@"ALTER TABLE franchises ADD COLUMN IF NOT EXISTS state TEXT;");
+            await db.ExecuteNonQuery(stateCmd);
+            var pinCmd = db.GetCommand(@"ALTER TABLE franchises ADD COLUMN IF NOT EXISTS pincode TEXT;");
+            await db.ExecuteNonQuery(pinCmd);
+            statePincodeReady = true;
+        }
+
+        public static async Task EnsureGstRateColumn(IDb db)
+        {
+            if (gstRateColumnReady) return;
+            try
+            {
+                var cmd = db.GetCommand(@"ALTER TABLE franchises ADD COLUMN IF NOT EXISTS ""gstRate"" NUMERIC DEFAULT 5;");
+                await db.ExecuteNonQuery(cmd);
+                gstRateColumnReady = true;
+            }
+            catch
+            {
+                // Column may already exist under another session; Map uses a safe reader.
+            }
+        }
+
+        public static async Task EnsurePricesIncludeGstColumn(IDb db)
+        {
+            if (pricesIncludeGstColumnReady) return;
+            try
+            {
+                var cmd = db.GetCommand(@"ALTER TABLE franchises ADD COLUMN IF NOT EXISTS ""pricesIncludeGst"" BOOLEAN DEFAULT FALSE;");
+                await db.ExecuteNonQuery(cmd);
+                pricesIncludeGstColumnReady = true;
+            }
+            catch
+            {
+                // Column may already exist under another session; Map uses a safe reader.
+            }
+        }
+
+        private static string ReadString(DbDataReader reader, string column)
+        {
+            try
+            {
+                var value = reader[column];
+                return value == DBNull.Value ? "" : value?.ToString() ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
         private static long ReadLong(DbDataReader reader, string column)
         {
-            var value = reader[column];
-            return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+            try
+            {
+                var value = reader[column];
+                return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+            }
+            catch
+            {
+                return 0;
+            }
         }
 
         private static decimal ReadDecimal(DbDataReader reader, string column)
         {
-            var value = reader[column];
-            return value == DBNull.Value ? 0 : Convert.ToDecimal(value);
+            return ReadDecimalSafe(reader, column, 0);
+        }
+
+        private static decimal ReadDecimalSafe(DbDataReader reader, string column, decimal fallback)
+        {
+            try
+            {
+                var value = reader[column];
+                return value == DBNull.Value ? fallback : Convert.ToDecimal(value);
+            }
+            catch
+            {
+                return fallback;
+            }
         }
 
         private static DateTime? ReadDate(DbDataReader reader, string column)
@@ -457,8 +563,20 @@ namespace Krios.Services.Krios
 
         private static bool ReadBool(DbDataReader reader, string column)
         {
-            var value = reader[column];
-            return value != DBNull.Value && Convert.ToBoolean(value);
+            return ReadBoolSafe(reader, column, false);
+        }
+
+        private static bool ReadBoolSafe(DbDataReader reader, string column, bool fallback)
+        {
+            try
+            {
+                var value = reader[column];
+                return value == DBNull.Value ? fallback : Convert.ToBoolean(value);
+            }
+            catch
+            {
+                return fallback;
+            }
         }
     }
 }

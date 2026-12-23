@@ -635,7 +635,7 @@ namespace Krios.Services.Krios
             res.loyaltyValue = res.pointsRedeemApplied * rule.rupeesPerPoint;
             res.rupeesPerPoint = rule.rupeesPerPoint;
 
-            var totals = BillTotals(req.lines, res.otherDiscount, res.membershipDiscount, res.rewardDiscount + res.couponDiscount, res.loyaltyValue);
+            var totals = BillTotals(req.lines, res.otherDiscount, res.membershipDiscount, res.rewardDiscount + res.couponDiscount, res.loyaltyValue, req.pricesIncludeGst, req.defaultGstRate);
             res.taxable = totals.taxable;
             res.tax = totals.tax;
             res.total = totals.total;
@@ -726,23 +726,45 @@ namespace Krios.Services.Krios
             }
         }
 
+        private static decimal LineGstRate(InvoiceBillLine line, decimal fallback)
+        {
+            if (line.gstRate > 0) return line.gstRate;
+            return fallback > 0 ? fallback : 0;
+        }
+
         private static (decimal taxable, decimal tax, decimal total) BillTotals(
             List<InvoiceBillLine> lines,
             decimal otherDiscount,
             decimal membershipDiscount,
             decimal rewardDiscount,
-            decimal loyaltyValue)
+            decimal loyaltyValue,
+            bool pricesIncludeGst = false,
+            decimal defaultGstRate = 0)
         {
             var subtotal = lines.Sum(l => l.price * l.qty);
             var deductions = Math.Min(otherDiscount + membershipDiscount + rewardDiscount + loyaltyValue, subtotal);
-            var taxable = Math.Max(subtotal - deductions, 0);
+            var after = Math.Max(subtotal - deductions, 0);
             decimal tax = 0;
+            if (pricesIncludeGst)
+            {
+                foreach (var line in lines)
+                {
+                    var share = subtotal > 0 ? (line.price * line.qty) / subtotal : 0;
+                    var lineTotal = after * share;
+                    var rate = LineGstRate(line, defaultGstRate);
+                    if (rate <= 0) continue;
+                    var lineTaxable = lineTotal / (1 + rate / 100m);
+                    tax += lineTotal - lineTaxable;
+                }
+                var taxableIncl = after - tax;
+                return (Math.Round(taxableIncl, 0), Math.Round(tax, 0), Math.Round(after, 0));
+            }
             foreach (var line in lines)
             {
                 var share = subtotal > 0 ? (line.price * line.qty) / subtotal : 0;
-                tax += taxable * share * (line.gstRate / 100m);
+                tax += after * share * (LineGstRate(line, defaultGstRate) / 100m);
             }
-            return (taxable, Math.Round(tax, 0), Math.Round(taxable + tax, 0));
+            return (Math.Round(after, 0), Math.Round(tax, 0), Math.Round(after + tax, 0));
         }
 
         private sealed class LoyaltyRuleCtx

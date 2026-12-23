@@ -35,6 +35,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@/utils/utils";
+import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n/LanguageContext";
 import { publicSlug, useTenant } from "@/tenant";
 
@@ -81,11 +82,13 @@ function NavItem({
 
 export function AdminNav({ allowed, onNavigate }: { allowed: Allowed; onNavigate?: () => void }) {
   const t = useT();
+  const { user } = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { org } = useTenant();
   const slug = publicSlug(org);
   const walkInUrl = slug ? `/${slug}/walk-in` : "/walk-in";
   const bookingUrl = slug ? `/${slug}` : "/book";
+  const isSuperAdmin = user?.role === "SUPER_ADMIN";
 
   const isActive = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
@@ -100,6 +103,16 @@ export function AdminNav({ allowed, onNavigate }: { allowed: Allowed; onNavigate
       <div>
         <p className="px-3 pb-2 text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">{t("Admin Overview")}</p>
         <ul className="space-y-0.5">
+          {isSuperAdmin
+            ? wrap(
+                <NavItem
+                  to="/platform"
+                  label={t("Platform console")}
+                  icon={<Sparkles className="size-4 shrink-0" />}
+                  active={isActive("/platform")}
+                />,
+              )
+            : null}
           {canSee(allowed, "/dashboard")
             ? wrap(
                 <NavItem

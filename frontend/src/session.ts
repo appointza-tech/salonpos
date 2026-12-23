@@ -7,6 +7,8 @@ import {
   readPersistedJson,
   writePersistedJson,
 } from "@/persist-auth";
+import { clearTenantSession } from "@/tenant-session";
+import { authTokenStore } from "@/utils/auth-token.util";
 
 /** Workspace login session — shared by auth + tenant without circular imports. */
 
@@ -51,6 +53,13 @@ export function dispatchWorkspaceSessionChange() {
   window.dispatchEvent(new Event(WORKSPACE_SESSION_EVENT));
 }
 
+/** Clear tokens + org + workspace session (e.g. 401 / org missing). AuthProvider listens and drops user. */
+export function forceWorkspaceSignOut() {
+  authTokenStore.clear();
+  clearTenantSession();
+  writeWorkspaceSession(null);
+}
+
 export function readCustomerSession(): StoredCustomerSession | null {
   const session = readPersistedJson<StoredCustomerSession>(CUSTOMER_SESSION_KEY, CUSTOMER_COOKIE);
   if (!session?.phone || !session.name) return null;
@@ -62,6 +71,18 @@ export function writeCustomerSession(session: StoredCustomerSession | null) {
   window.dispatchEvent(new Event(CUSTOMER_SESSION_EVENT));
 }
 
+export function normalizeWorkspaceRole(raw: unknown): WorkspaceRole {
+  const code = String(raw ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, "_");
+  if (code === "SUPER_ADMIN" || code === "SUPERADMIN") return "SUPER_ADMIN";
+  if (code === "ADMIN" || code === "OWNER") return "ADMIN";
+  if (code === "STYLIST") return "STYLIST";
+  if (code === "STAFF" || code === "OUTLET_MANAGER" || code === "RECEPTIONIST") return "STAFF";
+  return "STAFF";
+}
+
 export function workspaceHomePath(role: string | undefined): "/platform" | "/dashboard" {
-  return role === "SUPER_ADMIN" ? "/platform" : "/dashboard";
+  return normalizeWorkspaceRole(role) === "SUPER_ADMIN" ? "/platform" : "/dashboard";
 }

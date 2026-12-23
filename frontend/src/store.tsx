@@ -19,8 +19,20 @@ import { isPublicSalonBrowserPath } from "@/pages/Book/public-route";
 import { enrichInvoiceRows, invoiceInLocationScope } from "@/pages/Invoices/invoice-rows";
 import { rowToEntity, toRow } from "@/entity-row";
 import type { KriosSelectReq } from "@/services/krios-base.service";
+import { forceWorkspaceSignOut } from "@/session";
 import { authTokenStore } from "@/utils/auth-token.util";
 import { toast } from "sonner";
+
+function isAuthLoadFailure(message: string) {
+  const m = message.toLowerCase();
+  return (
+    m.includes("401") ||
+    m.includes("unauthorized") ||
+    m.includes("not authenticated") ||
+    m.includes("no refresh token") ||
+    m.includes("token refresh")
+  );
+}
 
 export type Row = { id: string | number } & Record<string, string | number>;
 export type Db = Record<string, Row[]>;
@@ -31,6 +43,8 @@ const ORG_WIDE = new Set([
   "locations",
   /** Outlet network is org-level; header location filter should not empty this list. */
   "franchises",
+  /** Login accounts are managed org-wide on Users & Roles. */
+  "users",
   "membershipPlans",
   "loyalty",
   "loyaltyTransactions",
@@ -148,7 +162,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!oid) {
       if (tenantLoading) return;
       setLoading(false);
-      setError(org.orgId === 0 ? "Organization context is not ready" : null);
+      setError(null);
       return;
     }
     if (typeof window !== "undefined" && isPublicSalonBrowserPath(window.location.pathname)) {
@@ -223,11 +237,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const oid = Number(orgId);
       if (!authTokenStore.getAccessToken()) return false;
       if (!oid) {
-        if (!tenantLoading) {
-          const msg = "Organization context is not ready";
-          toast.error(msg);
-          throw new Error(msg);
-        }
+        if (!tenantLoading) return false;
         return false;
       }
       const wanted = [...new Set(keys.filter((k) => Boolean(ENTITY_SERVICE_MAP[k]) && !LOCAL_ONLY.has(k)))];
@@ -235,17 +245,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const gen = ++reloadGen.current;
       for (const key of wanted) collectionCache.delete(`${oid}:${key}`);
       const failures: string[] = [];
+      let authFailed = false;
       const loaded = await loadCollectionsFromApi(oid, wanted, (key, message) => {
         failures.push(key);
+        if (isAuthLoadFailure(message)) authFailed = true;
         toast.error(`Could not load ${key}`, {
           description: message,
-          action: {
-            label: "Retry",
-            onClick: () => void reloadCollections([key]),
-          },
+          action: authFailed
+            ? undefined
+            : {
+                label: "Retry",
+                onClick: () => void reloadCollections([key]),
+              },
         });
       });
       if (gen !== reloadGen.current) return false;
+      if (authFailed || (failures.length === wanted.length && wanted.length > 0)) {
+        forceWorkspaceSignOut();
+        return false;
+      }
       const pairs = Object.entries(loaded) as [string, Row[]][];
       persist((prev) => {
         const next: Db = { ...prev };
@@ -261,9 +279,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
           hydrateBookingRules(hydratePublicBookingSettings(hydrateReferralRules(next))),
         );
       });
-      if (failures.length === wanted.length) {
-        throw new Error(`Could not load: ${failures.join(", ")}`);
-      }
       return true;
     },
     [orgId, tenantLoading, persist, org],

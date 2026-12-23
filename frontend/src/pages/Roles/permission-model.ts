@@ -129,13 +129,24 @@ export function permissionSummary(row: PermRow) {
 
 export function resolveWorkspaceRole(roles: PermRow[], users: PermRow[], user: SessionUser | null): PermRow | null {
   if (!user || user.role === "SUPER_ADMIN") return null;
+  if (user.roleName) {
+    const bySessionName = roles.find(
+      (r) => String(r["name"]).toLowerCase() === user.roleName!.trim().toLowerCase(),
+    );
+    if (bySessionName) return bySessionName;
+  }
   const email = user.email.trim().toLowerCase();
   const account = users.find((u) => String(u["email"] ?? "").trim().toLowerCase() === email);
   const byName = account
     ? roles.find((r) => String(r["name"]).toLowerCase() === String(account["role"] ?? "").toLowerCase())
     : null;
   if (byName) return byName;
-  return roles.find((r) => String(r["code"]) === user.role) ?? null;
+  const byCode = roles.filter((r) => String(r["code"]) === user.role);
+  if (byCode.length === 1) return byCode[0];
+  // Ambiguous STAFF code (Outlet Manager vs Receptionist): prefer narrower Receptionist paths via name
+  const receptionist = byCode.find((r) => String(r["name"]).toLowerCase() === "receptionist");
+  if (receptionist) return receptionist;
+  return byCode[0] ?? null;
 }
 
 export function fallbackNav(role: Role): string[] | "all" {

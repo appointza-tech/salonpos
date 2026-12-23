@@ -163,9 +163,16 @@ function toApiString(value: unknown): string {
   return String(value);
 }
 
+const BOOLEAN_ENTITY_FIELDS = new Set(["pricesIncludeGst"]);
+
 function isNumericEntityField(key: string): boolean {
-  if (STRING_ENTITY_FIELDS.has(key) || STRING_AUDIT.has(key)) return false;
+  if (STRING_ENTITY_FIELDS.has(key) || STRING_AUDIT.has(key) || BOOLEAN_ENTITY_FIELDS.has(key)) return false;
   return NUMERIC_ENTITY_FIELDS.has(key) || /Id$/i.test(key);
+}
+
+function toApiBool(value: unknown): boolean {
+  if (value === true || value === 1 || value === "1" || value === "true") return true;
+  return false;
 }
 
 /** UI row → API entity payload. */
@@ -182,6 +189,10 @@ export function rowToEntity<T extends { id?: number }>(row: Row): T {
     }
     if (isDateEntityField(key)) {
       entity[key] = toApiDate(value);
+      continue;
+    }
+    if (BOOLEAN_ENTITY_FIELDS.has(key)) {
+      entity[key] = toApiBool(value);
       continue;
     }
     if (isNumericEntityField(key)) {

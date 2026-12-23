@@ -146,6 +146,8 @@ export class InvoiceQuoteReq {
   couponCodes: string[] = [];
   outletName: string = "";
   clientRequestId: string = "";
+  pricesIncludeGst: boolean = false;
+  defaultGstRate: number = 0;
 }
 
 export class InvoiceQuoteRes {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bootstrapToDb } from "@/services/public-salon.service";
-import { rowsAtLocation, isPublishedService } from "@/pages/Book/booking";
+import { isPublishedService, servicesAtOutlet } from "@/pages/Book/booking";
 
 const sample = {
   orgId: 7,
@@ -108,7 +108,8 @@ describe("public bootstrap contract", () => {
         expect(String(row.orgId)).toBe("7");
       }
     }
-    const atOutlet = rowsAtLocation(db.services ?? [], 7, 4).filter(isPublishedService);
-    expect(atOutlet.length).toBe(2);
+    const atOutlet = servicesAtOutlet(db.services ?? [], 7, 4).filter(isPublishedService);
+    expect(atOutlet.length).toBe(1);
+    expect(String(atOutlet[0]?.["name"])).toBe("Haircut");
   });
 });

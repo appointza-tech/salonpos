@@ -10,7 +10,7 @@ namespace Krios.Utils
     public bool IsAuthenticated => UserId > 0;
 
     public bool IsSuperAdmin =>
-      string.Equals(Role, "SUPER_ADMIN", StringComparison.OrdinalIgnoreCase);
+      Services.Krios.ScreenAccess.IsSuperAdminRole(Role);
 
     public static CurrentUser Anonymous { get; } = new();
   }

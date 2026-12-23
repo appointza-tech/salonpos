@@ -318,12 +318,8 @@ function CustomersListPage() {
   };
 
   const scopedCustomers = useMemo(() => {
-    return customers.filter((c) => {
-      if (Number(c.orgId) !== oid) return false;
-      if (locationId === "all") return true;
-      return Number(c.locationId) === Number(locationId);
-    });
-  }, [customers, oid, locationId]);
+    return customers.filter((c) => Number(c.orgId) === oid);
+  }, [customers, oid]);
 
   const uniqueRows = useMemo(() => {
     const best = new Map<string, CustomerRes>();
@@ -445,12 +441,11 @@ function CustomersListPage() {
         (c) =>
           Number(c.id) !== Number(editing.id) &&
           Number(c.orgId) === oid &&
-          Number(c.locationId) === Number(payload.locationId) &&
           phoneDigits(c.phone) === digits &&
           digits.length >= 10,
       );
       if (existing) {
-        nextFormError = "This phone already has a customer at this outlet.";
+        nextFormError = "This phone already has a customer in this organisation.";
       }
     }
     if (nextFormError || Object.keys(nextFieldErrors).length) {
@@ -501,8 +496,8 @@ function CustomersListPage() {
         <div>
           <h1 className="font-display text-2xl tracking-tight sm:text-3xl">Customers</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            A phone number is unique per outlet. The same mobile can have a separate profile at another outlet.
-            Loyalty, wallet and visits stay on the same profile. Buy stock on{" "}
+            A phone number is unique for the organisation — the same customer can be billed at every outlet.
+            Loyalty, wallet and visits stay on that profile. Buy stock on{" "}
             <Link to="/expenses" className="text-primary hover:underline">
               Expenses
             </Link>

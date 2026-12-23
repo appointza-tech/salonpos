@@ -1,4 +1,5 @@
 import axios, { type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import { forceWorkspaceSignOut } from "@/session";
 import { applyApiErrorMessage } from "@/utils/api-error";
 import { authTokenStore } from "@/utils/auth-token.util";
 import { environment } from "@/utils/environment.util";
@@ -168,6 +169,7 @@ axiosInstance.interceptors.response.use(
         return axiosInstance(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
+        forceWorkspaceSignOut();
         return Promise.reject(applyApiErrorMessage(refreshError));
       } finally {
         isRefreshing = false;

@@ -116,7 +116,7 @@ namespace Krios.Services.Krios
             ValidateEmail(entity);
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
-            var existing = await FindByPhone(db, entity.orgId, entity.phone, entity.locationId);
+            var existing = await FindByPhone(db, entity.orgId, entity.phone, 0);
             if (existing != null) return existing;
             await InsertTransaction(db, entity);
             return entity;
@@ -133,7 +133,8 @@ namespace Krios.Services.Krios
                 FROM customers
                 WHERE ""orgId"" = @orgId
                   AND RIGHT(regexp_replace(COALESCE(phone, ''), '\D', '', 'g'), 10) = @phone
-                ORDER BY id ASC;
+                ORDER BY id ASC
+                LIMIT 20;
             ";
             var cmd = db.GetCommand(query);
             db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = orgId;
@@ -156,29 +157,55 @@ namespace Krios.Services.Krios
         private async Task<Customer?> FindByPhone(IDb db, long orgId, string? phone, long locationId = 0)
         {
             var digits = PhoneDigits(phone);
-            if (orgId <= 0 || digits.Length < 10) return null;
+            var matches = await FindAllByPhone(db, orgId, digits);
+            if (matches.Count == 0) return null;
+            if (locationId > 0)
+            {
+                var atOutlet = matches.FirstOrDefault(c => c.locationId == locationId);
+                if (atOutlet != null) return atOutlet;
+            }
+            return matches[0];
+        }
 
-            const string query = @"
+        private async Task<List<Customer>> FindByPhonePrefix(IDb db, long orgId, string digits, long locationId, int limit)
+        {
+            var list = new List<Customer>();
+            if (orgId <= 0 || digits.Length < 3) return list;
+            var query = locationId > 0
+                ? @"
                 SELECT id
                 FROM customers
                 WHERE ""orgId"" = @orgId
-                  AND RIGHT(regexp_replace(COALESCE(phone, ''), '\D', '', 'g'), 10) = @phone
                   AND ""locationId"" = @locationId
+                  AND RIGHT(regexp_replace(COALESCE(phone, ''), '\D', '', 'g'), 10) LIKE @prefix
                 ORDER BY id ASC
-                LIMIT 1;
-            ";
+                LIMIT @limit;"
+                : @"
+                SELECT id
+                FROM customers
+                WHERE ""orgId"" = @orgId
+                  AND RIGHT(regexp_replace(COALESCE(phone, ''), '\D', '', 'g'), 10) LIKE @prefix
+                ORDER BY id ASC
+                LIMIT @limit;";
             var cmd = db.GetCommand(query);
             db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = orgId;
-            db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = digits;
-            db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = locationId;
-            long id;
+            if (locationId > 0)
+                db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = locationId;
+            db.AddParameter(cmd, "prefix", DbTypes.Types.String).Value = digits + "%";
+            db.AddParameter(cmd, "limit", DbTypes.Types.Integer).Value = Math.Clamp(limit, 1, 20);
+            var ids = new List<long>();
             using (var reader = await db.Execute(cmd))
             {
-                if (!await reader.ReadAsync()) return null;
-                id = Convert.ToInt64(reader["id"]);
+                while (await reader.ReadAsync())
+                    ids.Add(Convert.ToInt64(reader["id"]));
             }
-            var rows = await SelectTransaction(db, new CustomerSelectReq { id = id, orgId = orgId });
-            return rows.FirstOrDefault();
+            foreach (var id in ids)
+            {
+                var rows = await SelectTransaction(db, new CustomerSelectReq { id = id, orgId = orgId });
+                var row = rows.FirstOrDefault();
+                if (row != null) list.Add(row);
+            }
+            return list;
         }
 
         private static string PhoneDigits(string? phone)
@@ -217,9 +244,9 @@ namespace Krios.Services.Krios
         {
             var res = new CustomerPosLookupRes();
             var digits = PhoneDigits(req.phone);
-            if (req.orgId <= 0 || (req.customerId <= 0 && digits.Length < 10))
+            if (req.orgId <= 0 || (req.customerId <= 0 && digits.Length < 3))
             {
-                res.errorMessage = "Enter a 10-digit mobile number";
+                res.errorMessage = "Enter at least 3 digits of the mobile number";
                 return res;
             }
 
@@ -233,10 +260,27 @@ namespace Krios.Services.Krios
                 var byId = await SelectTransaction(db, new CustomerSelectReq { id = req.customerId, orgId = req.orgId });
                 customer = byId.FirstOrDefault();
             }
+            if (customer == null && digits.Length >= 3 && digits.Length < 10)
+            {
+                res.candidates = await FindByPhonePrefix(db, req.orgId, digits, 0, 8);
+                if (res.candidates.Count == 1)
+                    customer = res.candidates[0];
+                else if (res.candidates.Count == 0)
+                {
+                    res.errorMessage = "Customer not found";
+                    return res;
+                }
+                else
+                {
+                    res.errorMessage = "";
+                    return res;
+                }
+            }
             if (customer == null && digits.Length >= 10)
-                customer = await FindByPhone(db, req.orgId, digits, req.locationId);
-            if (customer != null && req.locationId > 0 && customer.locationId > 0 && customer.locationId != req.locationId)
-                customer = digits.Length >= 10 ? await FindByPhone(db, req.orgId, digits, req.locationId) : null;
+            {
+                var matches = await FindAllByPhone(db, req.orgId, digits);
+                customer = matches.FirstOrDefault();
+            }
             if (customer == null)
             {
                 res.errorMessage = "Customer not found";

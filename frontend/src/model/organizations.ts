@@ -21,6 +21,8 @@ export class OrganizationRes {
   whatsappApiVersion: string = "";
   whatsappConnected: string = "";
   status: string = "";
+  /** Subscription plan: Starter | Growth | Enterprise */
+  plan: string = "Growth";
   createdby: string = "";
   createdon: string = "";
   updatedby: string = "";
@@ -59,6 +61,7 @@ export class CreateOrganizationReq {
   whatsappApiVersion: string = "";
   whatsappConnected: string = "";
   status: string = "";
+  plan: string = "Growth";
   earnUnitRupees: number = 0;
   pointsPerUnit: number = 0;
   loyaltyMinSpend: number = 0;
@@ -96,6 +99,7 @@ export class UpdateOrganizationReq {
   whatsappApiVersion: string = "";
   whatsappConnected: string = "";
   status: string = "";
+  plan: string = "Growth";
   earnUnitRupees: number = 0;
   pointsPerUnit: number = 0;
   loyaltyMinSpend: number = 0;

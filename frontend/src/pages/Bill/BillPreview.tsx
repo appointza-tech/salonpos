@@ -1,7 +1,10 @@
 import { salonLogoUrl } from "@/brand";
 import {
+  clampLogoSize,
   gstExclusive,
+  gstInclusive,
   money2,
+  outletPricesIncludeGst,
   type BillPreviewLine,
   type BillSettings,
 } from "@/pages/Settings/bill-settings";
@@ -39,12 +42,15 @@ export function BillPreview({
 }: Props) {
   const items = lines?.length ? lines : sampleBillLines(settings.defaultGstRate);
   const subtotal = items.reduce((s, l) => s + l.amount, 0);
-  const total = items.reduce((s, l) => s + gstExclusive(l.amount, l.gstRate).total, 0);
   const qty = items.reduce((s, l) => s + l.qty, 0);
+  const gstRate = items[0]?.gstRate ?? settings.defaultGstRate;
+  const includeGst = outletPricesIncludeGst(settings);
+  // Exclude: tax on subtotal. Include: prices already tax-in; extract GST from subtotal.
+  const gst = includeGst ? gstInclusive(subtotal, gstRate) : gstExclusive(subtotal, gstRate);
+  const total = includeGst ? subtotal : gst.total;
+  const gstLabel = includeGst ? `GST (${gstRate}% included)` : `GST (${gstRate}% on subtotal)`;
   const paid = cashReceived ?? total;
   const balance = Math.max(0, total - paid);
-  const gstRate = items[0]?.gstRate ?? settings.defaultGstRate;
-  const gst = gstExclusive(subtotal, gstRate);
   const name = settings.legalName.trim();
   const cityLine = [settings.city, settings.pincode].filter(Boolean).join("-");
 
@@ -57,9 +63,9 @@ export function BillPreview({
             alt=""
             className="mx-auto mb-1 object-contain"
             style={{
-              height: settings.logoSize,
-              width: settings.logoSize,
-              maxHeight: settings.logoSize,
+              height: clampLogoSize(settings.logoSize),
+              width: "auto",
+              maxHeight: clampLogoSize(settings.logoSize),
               maxWidth: "100%",
             }}
           />
@@ -116,22 +122,31 @@ export function BillPreview({
           </tr>
         </thead>
         <tbody>
-          {items.map((line, i) => {
-            const row = gstExclusive(line.amount, line.gstRate);
-            return (
-              <tr key={`${line.name}-${i}`}>
-                <td className="py-1 pr-1 uppercase">{line.name}</td>
-                <td className="py-1 text-right tabular-nums">{money2(row.taxable / Math.max(1, line.qty))}</td>
-                <td className="py-1 text-right tabular-nums">{line.qty}</td>
-                <td className="py-1 text-right tabular-nums">{line.gstRate}</td>
-                <td className="py-1 text-right tabular-nums">{money2(row.total)}</td>
-              </tr>
-            );
-          })}
+          {items.map((line, i) => (
+            <tr key={`${line.name}-${i}`}>
+              <td className="py-1 pr-1 uppercase">{line.name}</td>
+              <td className="py-1 text-right tabular-nums">{money2(line.amount / Math.max(1, line.qty))}</td>
+              <td className="py-1 text-right tabular-nums">{line.qty}</td>
+              <td className="py-1 text-right tabular-nums">{gstRate}</td>
+              <td className="py-1 text-right tabular-nums">{money2(line.amount)}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
-      <div className="mt-2 border-y border-black py-1 text-right text-sm font-bold">
+      <div className="mt-2 space-y-0.5 text-[11px]">
+        <div className="flex justify-between">
+          <span>Subtotal</span>
+          <span className="tabular-nums">{money2(subtotal)}</span>
+        </div>
+        {gstRate > 0 ? (
+          <div className="flex justify-between">
+            <span>{gstLabel}</span>
+            <span className="tabular-nums">{money2(gst.tax)}</span>
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-1 border-y border-black py-1 text-right text-sm font-bold">
         Total<span className="inline-block w-20 tabular-nums">{money2(total)}</span>
       </div>
 

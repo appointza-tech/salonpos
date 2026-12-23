@@ -5,14 +5,17 @@ import { ArrowLeft, Building2, UserRound } from "lucide-react";
 import { BrandLockup } from "@/components/BrandLockup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
-import { useAuth, type Role } from "@/hooks/useAuth";
+import { useAuth } from "@/hooks/useAuth";
 import type { AuthIdentifyRes } from "@/model/auth";
 import { useCustomerSession } from "@/pages/Login/customer-session";
 import { normalizePhone } from "@/pages/Login/phone";
 import { authService } from "@/services/auth.service";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useT } from "@/i18n/LanguageContext";
+import { normalizeWorkspaceRole, workspaceHomePath } from "@/session";
+import { persistTenantOrg, useTenant } from "@/tenant";
 import { apiErrorMessage } from "@/utils/api-error";
 import { cleanEmail, cleanIdentifier, cleanOtp, cleanPassword } from "@/utils/credentials";
 import type { UserLoginRes } from "@/model/users";
@@ -35,6 +38,7 @@ function workspaceLoginPhone(profile: AuthIdentifyRes | null, identifier: string
 
 export function LoginPage() {
   const { signIn } = useAuth();
+  const { setOrgId } = useTenant();
   const { signIn: signInCustomer } = useCustomerSession();
   const navigate = useNavigate();
   const t = useT();
@@ -164,21 +168,29 @@ export function LoginPage() {
   }
 
   function finishOrgSession(res: UserLoginRes) {
-    const code = (res.role || "STAFF").toUpperCase().replace(/\s+/g, "_");
-    const apiRole = (code === "SUPER_ADMIN" || code === "ADMIN" || code === "STAFF" || code === "STYLIST" ? code : "STAFF") as Role;
+    const apiRole = normalizeWorkspaceRole(res.role);
+    const isSuperAdmin = apiRole === "SUPER_ADMIN";
+    const orgId = Number(res.orgId || res.organizationId) || 0;
+    const orgName = String(res.organizationName ?? "").trim();
     signIn(res.email, apiRole, {
       id: res.userId,
       name: res.name,
       phone: profile?.phone,
-      orgId: Number(res.orgId || res.organizationId) || 0,
+      orgId: isSuperAdmin ? null : orgId || null,
       locationId: res.locationId,
       language: res.language,
-      roleName: res.roleName,
-      viewPaths: res.viewPaths,
-      editPaths: res.editPaths,
+      roleName: isSuperAdmin ? "Super Admin" : res.roleName || undefined,
+      viewPaths: isSuperAdmin ? "all" : res.viewPaths,
+      editPaths: isSuperAdmin ? "all" : res.editPaths,
     });
-    toast.success(`Signed in as ${res.name}`, { description: res.organizationName });
-    navigate({ to: apiRole === "SUPER_ADMIN" ? "/platform" : "/dashboard" });
+    if (!isSuperAdmin && orgId > 0) {
+      persistTenantOrg(orgId, orgName || undefined);
+      setOrgId(orgId, orgName || undefined);
+    }
+    toast.success(`Signed in as ${res.name}`, {
+      description: isSuperAdmin ? "Super Admin · platform" : orgName || undefined,
+    });
+    navigate({ to: workspaceHomePath(apiRole) });
   }
 
   async function loginCustomer(e: React.FormEvent) {
@@ -301,9 +313,8 @@ export function LoginPage() {
                   <form className="mt-6 space-y-4" onSubmit={loginOrganization}>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-password">Password</Label>
-                      <Input
+                      <PasswordInput
                         id="org-password"
-                        type="password"
                         value={password}
                         onChange={(e) => setPassword(cleanPassword(e.target.value))}
                         autoComplete="current-password"
@@ -328,9 +339,8 @@ export function LoginPage() {
                   <form className="mt-6 space-y-4" onSubmit={changeOrgPassword}>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-new-password">New password</Label>
-                      <Input
+                      <PasswordInput
                         id="org-new-password"
-                        type="password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(cleanPassword(e.target.value))}
                         autoComplete="new-password"
@@ -358,9 +368,8 @@ export function LoginPage() {
                   <form className="mt-6 space-y-4" onSubmit={loginCustomer}>
                     <div className="space-y-1.5">
                       <Label htmlFor="customer-password">Password</Label>
-                      <Input
+                      <PasswordInput
                         id="customer-password"
-                        type="password"
                         value={password}
                         onChange={(e) => setPassword(cleanPassword(e.target.value))}
                         autoComplete="current-password"
@@ -418,9 +427,8 @@ export function LoginPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="setup-password">New password</Label>
-                      <Input
+                      <PasswordInput
                         id="setup-password"
-                        type="password"
                         value={password}
                         onChange={(e) => setPassword(cleanPassword(e.target.value))}
                         autoComplete="new-password"
@@ -428,9 +436,8 @@ export function LoginPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="setup-confirm">Confirm password</Label>
-                      <Input
+                      <PasswordInput
                         id="setup-confirm"
-                        type="password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(cleanPassword(e.target.value))}
                         autoComplete="new-password"

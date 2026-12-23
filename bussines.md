@@ -243,10 +243,133 @@ Default visit/spend thresholds live in org reward JSON (`rewardCustomerTier` wei
 - **Per service/product:** use `services.gstRate` / inventory rate when **> 0**.
 - **Otherwise:** use org **bill settings** `defaultGstRate` from Settings (`/settings` bill tab). **0% on the item is not “no GST”** — it means “fall back to salon default” unless the salon intentionally set 0% default.
 
-## 10. Changelog (logic)
+---
+
+## 11. Screen-to-screen data connections
+
+`bussines.md` does **not** currently encode a screen graph. There is no section that says “if screen A writes, refresh screens B and C”. Connections are implied by shared **collection keys** (tables in the in-memory store) and by a few write APIs that touch many tables at once (`Invoice/CompleteSale`, loyalty save, stock adjust, register).
+
+The live app decides “who depends on this data” like this:
+
+1. **Shared collection** — if two screens `useCollection("customers")` (or read `allRows["customers"]`), they share one cache. Updating that collection updates both **when the cache is refreshed**.
+2. **Route load list** — `frontend/src/route-collections.ts` (`collectionKeysForPath`) lists extra collections fetched when you **enter** a path. Screens not listed there only get the core load: `organizations`, `locations`, `services`, `staff`.
+3. **Permission write map** — `COLLECTION_WRITE_SCREENS` in `permission-model.ts` says which screens may **edit** a collection. That is access control, not a refresh graph.
+4. **Write fan-out** — POS `CompleteSale` writes many tables on the server. The POS frontend then patches `invoices` + `customers` in cache and calls a **full store reload**. Other screens see the new data when they refetch on navigate, not via a named “related screens” list in this file.
+
+**Rule for this document:** a write on screen A must update every screen in the tables below that **reads** the same collection. If the destination screen is not open, the next visit must refetch that collection. Server remains source of truth; the cache is a copy.
+
+### 11.1 Always-on core (every workspace screen)
+
+| Collection | Loaded for | Readers |
+|------------|------------|---------|
+| `organizations` | Session / settings / bill / loyalty fallback | `/settings`, `/subscription`, `/platform` (super admin), POS GST, public booking branding |
+| `locations` | Header outlet switcher, org setup | `/settings`, header, `/franchises` |
+| `services` | Catalog used by booking and POS | `/services`, `/appointments`, `/pos`, `/memberships`, coupon form, prize fields |
+| `staff` | Scheduling and POS stylist | `/staff`, `/appointments`, `/pos`, `/shifts`, `/attendance`, `/payroll`, `/commissions`, `/reports` |
+
+Header **org + outlet** still filters outlet-scoped lists (§1). Org-wide collections stay unfiltered by outlet.
+
+### 11.2 What each screen reads (dependencies)
+
+| Screen | Reads (collections) | Depends on writes from |
+|--------|---------------------|------------------------|
+| `/register` | none (creates org) | — |
+| `/dashboard` | appointments, customers, invoices, qrCheckins, feedback, inventory, stockMovements | POS, walk-in, booking, customers, inventory, appointments |
+| `/reports` | invoices, feedback, commissions, staff | POS CompleteSale, staff, commissions |
+| `/front-desk` | core + appointments/customers as used by desk UI | appointments, customers, POS |
+| `/customers` | customers (+ franchises for outlet field) | customers CRUD, POS (points/visits/tier), walk-in, booking |
+| `/customers/:id` | customers, invoices, loyaltyTransactions, appointments, qrCheckins, stockMovements, memberships, membershipPlans, membershipUsage, feedback, wheelSpins, scratchPlays, qrOfferRedemptions, partnerCoupons | POS, loyalty, memberships, walk-in, games, coupons |
+| `/appointments` | appointments, customers, staff, services, shifts | `/customers`, `/staff`, `/services`, `/shifts` |
+| `/pos` | customers, services, inventory, staff, franchises, membershipPlans, memberships, coupons, vouchers, wheelSpins, scratchPlays, partnerCoupons, qrOfferRedemptions, wheelSegments, scratchPrizes | Almost every operational screen; **authoritative write** = CompleteSale |
+| `/invoices`, `/invoices/:id` | invoices, customers (+ reward rows on detail/print) | POS sale / refund |
+| `/services` | services, assets, franchises | `/services`, Settings GST, `/franchises` |
+| `/feedback` | feedback | walk-in / public feedback submit |
+| `/inventory` | inventory, stockMovements, vendors, serviceProducts | inventory CRUD, POS Sale/Used, stock Adjust |
+| `/vendors` | vendors | `/vendors`; inventory purchases |
+| `/expenses` | expenses | `/expenses` |
+| `/staff` | staff | `/staff` (also syncs login user when staff is saved) |
+| `/shifts` | shifts, staff | `/staff`, `/shifts` |
+| `/attendance` | attendance, shifts, leaves, staff | `/staff`, `/shifts`, `/leaves`, punches |
+| `/leaves` | leaves, staff | `/staff`, `/leaves` |
+| `/payroll` | payroll, staff, shifts, attendance, leaves, commissions | attendance, leaves, commissions, staff |
+| `/commissions` | commissions, staff | POS CompleteSale, staff |
+| `/growth` | customers (and growth/referral UI) | customers, POS visits/spend, referrals |
+| `/loyalty` and `/loyalty/*` | loyalty, loyaltyTransactions, customers, qrCheckins, qrOffers, qrOfferRedemptions, partnerCoupons, partnerships | Settings loyalty save, POS earn/redeem, QR check-in, offers |
+| `/offers` | qrOffers, qrOfferRedemptions, customers | offers CRUD, POS / walk-in redeem |
+| `/coupons`, `/coupons/:id` | coupons, vouchers, customers, wheelSpins, scratchPlays, partnerCoupons | coupon CRUD, POS claim, guest games |
+| `/prize-wheel` | wheelSegments, scratchPrizes, loyalty | prize CRUD, Settings reward tiers |
+| `/memberships` | membershipPlans, memberships, membershipUsage, customers, services | plans, enrolments, POS membership usage |
+| `/walk-in` | customers at outlet | walk-in check-in (customer upsert) |
+| `/book`, `/{slug}` | public bootstrap (org, locations, services, staff) | register, outlets, services, staff, Settings booking/rewards |
+| `/campaigns` | campaigns, customers, templates, whatsappMessages | `/customers`, campaigns |
+| `/franchises` | franchises | `/franchises`; register seeds MAIN |
+| `/brand-apps` | brandApps | `/brand-apps` |
+| `/users` | users, roles, franchises | `/users`, `/roles`, `/franchises` |
+| `/roles` | roles | `/roles`; register/seed |
+| `/subscription` | organizations.plan | Super Admin plan save (`/platform` or this screen) |
+| `/platform` | organizations (all orgs) | register, Super Admin plan save |
+| `/settings` | organizations, locations, loyalty, assets, bill settings, reward JSON | Settings save; Super Admin plan does **not** live here |
+
+### 11.3 Write → screens that must refresh
+
+When data is **created or updated** on the left, the screens on the right read that data and must show the new values (cache update and/or refetch).
+
+| Write (screen / API) | Collections touched | Must update these screens |
+|----------------------|---------------------|---------------------------|
+| `/register` | organizations, locations, franchises, roles, users, loyalty | `/settings`, `/franchises`, `/roles`, `/users`, `/loyalty`, `/subscription`, `/platform`, header switcher |
+| Outlets `/franchises` | franchises, locationId | `/customers`, `/users`, `/services`, POS outlet picker, walk-in, booking, header |
+| Users `/users` | users | `/users` only for login accounts; staff login is also synced from `/staff` |
+| Roles `/roles` | roles | `/users` role dropdown, permission gates on every screen |
+| Customers `/customers` | customers | `/customers/:id`, `/appointments`, `/pos`, `/memberships`, `/coupons`, `/campaigns`, `/dashboard`, walk-in, booking |
+| Staff `/staff` | staff (+ users login row) | `/appointments`, `/pos`, `/shifts`, `/attendance`, `/leaves`, `/payroll`, `/commissions`, `/reports` |
+| Services `/services` | services | `/appointments`, `/pos`, `/memberships`, coupon form, prize fields, public booking |
+| Settings loyalty | loyalty (+ org fallback fields) | `/pos` earn/redeem, `/loyalty`, `/customers/:id` points preview, prize-wheel |
+| Settings bill / GST | organizations.billSettings (+ outlet GST mode) | `/pos`, `/services` price hints, `/invoices`, bill editor |
+| Settings rewards / tiers | org reward JSON, prize rows | walk-in, public booking, `/prize-wheel`, `/scratch-card`, `/coupons` issued tab |
+| Settings booking | org bookingRules / public flags | `/book`, `/{slug}` |
+| Appointments create/edit | appointments | `/dashboard`, `/front-desk`, `/customers/:id`, `/pos` (appointment prefill) |
+| Walk-in check-in | customers, qrCheckins | `/customers`, `/customers/:id`, `/loyalty` check-ins, `/dashboard` |
+| Public booking | customers, appointments | `/customers`, `/appointments`, `/dashboard`, `/pos` |
+| Guest games (spin/scratch) | wheelSpins, scratchPlays, customers.points if bonus | `/coupons` issued, `/customers/:id`, `/pos` claim, `/prize-wheel` |
+| Coupons / vouchers save | coupons, vouchers | `/pos` validate, `/coupons` list/detail |
+| Membership enrol / plan | membershipPlans, memberships, invoices (admin create) | `/pos` member discount, `/customers/:id`, `/memberships`, `/invoices` |
+| Inventory / Adjust | inventory, stockMovements | `/inventory`, `/pos` remaining, `/dashboard` low stock |
+| **POS CompleteSale** | invoices, customers, loyaltyTransactions, commissions, stockMovements, inventory, membershipUsage, voucher/coupon redeem, appointments complete, customer tier | `/pos`, `/invoices`, `/customers/:id`, `/loyalty` ledger, `/commissions`, `/reports`, `/dashboard`, `/inventory`, `/memberships`, `/coupons` (redeemed), `/payroll` (via commissions) |
+| POS refund | invoices, loyalty reverse | `/invoices`, `/customers/:id`, `/loyalty` ledger, `/reports`, `/dashboard` |
+| Super Admin plan | organizations.plan | `/platform`, `/subscription` for that org |
+| Org settings name/logo | organizations | header, public booking, invoices print |
+
+### 11.4 How sync is supposed to work (current implementation vs this spec)
+
+| Mechanism | What it does today | Spec (this file) |
+|-----------|--------------------|------------------|
+| CrudPage Save | Writes one collection, list on that screen updates | Same, **and** any other open screen reading that collection must see the new row |
+| `AppShell` on route change | Refetches `collectionKeysForPath(pathname)` when org is ready | Entering a screen always loads every collection that screen lists in §11.2 |
+| POS after CompleteSale | Patches invoice + customer points/visits, refreshes stock remaining, **full `reload()`** | Dependent screens in §11.3 must match server after reload; `/customers/:id` points without manual refresh (§3) |
+| Loyalty Settings save | Updates `loyalty` cache row | Next POS quote uses new earn rules |
+| Plan save | Reloads `organizations` | `/subscription` and `/platform` show the new plan |
+| Public guest APIs | Public bootstrap; no staff store | Staff screens refetch when the admin opens them |
+
+**Gaps vs a complete graph (documented only; no code change in this pass):**
+- `bussines.md` had no screen graph; §11 is that graph.
+- Several routes return `[]` from `collectionKeysForPath` (`/services`, `/staff`, `/expenses`, `/vendors`, `/leaves`, `/payroll`, `/growth`, `/loyalty` hub, `/campaigns`, `/brand-apps`, `/subscription`, `/platform`, `/front-desk`, `/setup`) and rely on core keys + each page’s own `useCollection`.
+- POS CompleteSale updates many server tables; the frontend immediate patch is **invoices + customers** plus stock remaining, then a full reload. Ledger screens (`/loyalty/ledger`, `/commissions`, `/reports`) are correct after that reload or on next visit.
+- `COLLECTION_WRITE_SCREENS` lists who may **write**, not who must **reread**.
+- Super Admin `/platform` loads organisations itself (not via the org-scoped store), so plan edits there are independent of the salon workspace cache until the salon reloads `organizations`.
+
+### 11.5 Sync checklist (use when changing a write)
+
+1. Name the **collection(s)** written.
+2. Find every screen in §11.2 that lists those collections.
+3. After a successful API write, either update the shared cache for those collections or refetch them.
+4. If the write is `CompleteSale` / register / plan save, apply the full fan-out row in §11.3, not only the screen that submitted the form.
+5. Outlet-scoped collections must keep `locationId` + `outlet` (§1–§2) so related lists stay aligned.
+
+## 12. Changelog (logic)
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | **§11 Screen connections:** shared collections + route load list + CompleteSale fan-out; write→refresh matrix; sync checklist. Graph lives in this file only (no code change). |
 | 2026-12-05 | Public bootstrap: public DTOs only (no audit/email); locations include `orgId`+`status`; walk-in lookup is profile-only + phone index; admin membership create posts sale invoice; POS quote shows Recalculating until server quote returns |
 | 2026-12-05 | API: unhandled errors return generic JSON 500 (details logged server-side only). Org/invoice services auto-`ADD COLUMN IF NOT EXISTS` for `walkInRewardMode` and invoice discount breakdown columns |
 | 2026-12-05 | P0–P3 remediation: public book API + transactional booking; guest game `walkInRewardMode` Off/Scratch/Wheel/Both; membership benefits on Invoice Quote/CompleteSale; invoice discount columns; quote sequence id; voucher dedupe; public bootstrap DTO; walk-in minimal response; split pay; invoice detail; reports discount fallback |

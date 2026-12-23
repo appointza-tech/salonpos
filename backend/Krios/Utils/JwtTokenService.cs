@@ -83,7 +83,7 @@ namespace Krios.Utils
 
       try
       {
-        var handler = new JwtSecurityTokenHandler();
+        var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
         var principal = handler.ValidateToken(token, new TokenValidationParameters
         {
           ValidateIssuer = true,
@@ -100,8 +100,12 @@ namespace Krios.Utils
           ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         long.TryParse(sub, out var userId);
         long.TryParse(principal.FindFirst("orgId")?.Value, out var orgId);
-        var role = principal.FindFirst("role")?.Value ?? "";
-        var email = principal.FindFirst(JwtRegisteredClaimNames.Email)?.Value ?? "";
+        var role = principal.FindFirst("role")?.Value
+          ?? principal.FindFirst(ClaimTypes.Role)?.Value
+          ?? "";
+        var email = principal.FindFirst(JwtRegisteredClaimNames.Email)?.Value
+          ?? principal.FindFirst(ClaimTypes.Email)?.Value
+          ?? "";
 
         if (userId <= 0)
           return false;
@@ -109,7 +113,9 @@ namespace Krios.Utils
         user = new CurrentUser
         {
           UserId = userId,
-          Role = role,
+          Role = Services.Krios.ScreenAccess.IsSuperAdminRole(role)
+            ? "SUPER_ADMIN"
+            : role,
           OrgId = orgId,
           Email = email,
         };

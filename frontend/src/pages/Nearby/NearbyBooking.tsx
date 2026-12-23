@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useData } from "@/store";
-import { isBookableStaff, isPublishedService, isSlotFree, openingWindow, rowsAtLocation, slotsInWindow } from "@/pages/Book/booking";
+import { isBookableStaff, isPublishedService, isSlotFree, openingWindow, rowsAtLocation, servicesAtOutlet, slotsInWindow } from "@/pages/Book/booking";
 import { useCustomerSession } from "@/pages/Login/customer-session";
 import { upsertCustomerByPhone } from "@/pages/Customers/customer-store";
 import { buildAppointmentRow } from "@/pages/Appointments/appointment-resolve";
@@ -100,7 +100,7 @@ export function NearbyBookingPage() {
   }
 
   const services = picked && catalog
-    ? rowsAtLocation(catalog.services, picked.org.orgId, picked.loc.locationId).filter(isPublishedService)
+    ? servicesAtOutlet(catalog.services, picked.org.orgId, picked.loc.locationId).filter(isPublishedService)
     : [];
   const staff = picked && catalog
     ? rowsAtLocation(catalog.staff, picked.org.orgId, picked.loc.locationId).filter(isBookableStaff)

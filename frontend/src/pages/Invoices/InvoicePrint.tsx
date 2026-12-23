@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { invoiceService } from "@/services/invoice.service";
 import { toRow } from "@/entity-row";
-import { useBillSettings } from "@/pages/Settings/bill-settings";
+import { readBillSettingsForOutlet } from "@/pages/Settings/bill-settings";
 import { printInvoiceRow } from "@/pages/Bill/print-bill";
 import { useData } from "@/store";
 import { useTenant } from "@/tenant";
@@ -12,7 +12,10 @@ export function InvoicePrintPage() {
   const { invoiceId } = useParams({ from: "/_app/invoices/$invoiceId/print" });
   const { allRows, applyCache, reloadCollections } = useData();
   const { org, orgId, loading: tenantLoading } = useTenant();
-  const { settings } = useBillSettings();
+  const orgRow = useMemo(
+    () => (allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(orgId)),
+    [allRows, orgId],
+  );
   const [row, setRow] = useState<Row | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -53,7 +56,15 @@ export function InvoicePrintPage() {
     };
   }, [invoiceId, orgId, tenantLoading, applyCache]);
 
-  const canPrint = useMemo(() => Boolean(row && settings), [row, settings]);
+  const settings = useMemo(
+    () =>
+      row && orgRow
+        ? readBillSettingsForOutlet(orgRow, orgId, String(row["locationId"] ?? "0"))
+        : readBillSettingsForOutlet(orgRow, orgId, "0"),
+    [orgRow, orgId, row],
+  );
+
+  const canPrint = useMemo(() => Boolean(row && orgRow), [row, orgRow]);
 
   useEffect(() => {
     if (!canPrint || !ready) return;

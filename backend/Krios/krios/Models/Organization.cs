@@ -22,6 +22,8 @@ namespace Krios.Models.Krios
         public string whatsappApiVersion { get; set; } = "";
         public string whatsappConnected { get; set; } = "";
         public string status { get; set; } = "";
+        /// <summary>Subscription plan: Starter | Growth | Enterprise.</summary>
+        public string plan { get; set; } = "Growth";
         public string createdby { get; set; } = "";
         public DateTime? createdon { get; set; }
         public string updatedby { get; set; } = "";

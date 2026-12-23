@@ -92,13 +92,33 @@ namespace Krios.Utils
                     OrgId = current.OrgId,
                     View = "all",
                     Edit = "all",
+                    RoleName = "Super Admin",
                     RoleCode = "SUPER_ADMIN",
                 };
             }
 
             var users = await userService.Select(new UserSelectReq { id = current.UserId, orgId = current.OrgId });
             var account = users.FirstOrDefault();
+            if (account == null && current.UserId > 0)
+            {
+                // Super Admin (or moved user) may not match JWT orgId — reload by id only.
+                users = await userService.Select(new UserSelectReq { id = current.UserId });
+                account = users.FirstOrDefault();
+            }
             var storedRole = account?.role ?? current.Role;
+            if (ScreenAccess.IsSuperAdminRole(storedRole))
+            {
+                return new AccessProfile
+                {
+                    SuperAdmin = true,
+                    OrgId = account?.orgId ?? current.OrgId,
+                    View = "all",
+                    Edit = "all",
+                    RoleName = "Super Admin",
+                    RoleCode = "SUPER_ADMIN",
+                };
+            }
+
             var roles = current.OrgId > 0
                 ? await roleService.Select(new RoleSelectReq { orgId = current.OrgId })
                 : new List<Role>();
@@ -124,6 +144,7 @@ namespace Krios.Utils
 
             return new AccessProfile
             {
+                SuperAdmin = ScreenAccess.IsSuperAdminRole(resolved.roleCode),
                 OrgId = current.OrgId,
                 LocationId = account?.locationId ?? 0,
                 StaffId = staffId,

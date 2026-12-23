@@ -109,18 +109,20 @@ namespace Krios.Services.Krios
         {
             var ensureLogo = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo TEXT;");
             await db.ExecuteNonQuery(ensureLogo);
+            var ensurePlan = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS plan VARCHAR(255) DEFAULT 'Growth';");
+            await db.ExecuteNonQuery(ensurePlan);
 
             const string query = @"
                 INSERT INTO organizations (
                     ""orgId"", ""locationId"", name, slug, domain, website,
-                    ""businessType"", ""brandColor"", logo, status,
+                    ""businessType"", ""brandColor"", logo, status, plan,
                     ""pointsPerRupee"", ""rupeesPerPoint"", ""earnUnitRupees"", ""pointsPerUnit"", ""loyaltyMinSpend"",
                     ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"",
                     createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
                     0, 0, @name, @slug, @domain, @website,
-                    @businessType, @brandColor, @logo, @status,
+                    @businessType, @brandColor, @logo, @status, @plan,
                     @pointsPerRupee, @rupeesPerPoint, @earnUnitRupees, @pointsPerUnit, @loyaltyMinSpend,
                     @publicBookingShowPrizeWheel, @publicBookingShowScratchCard,
                     @createdby, @createdon, @updatedby, @updatedon
@@ -140,6 +142,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "logo", DbTypes.Types.String).Value =
                 pendingLogo.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? "" : pendingLogo;
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = "Active";
+            db.AddParameter(cmd, "plan", DbTypes.Types.String).Value = "Growth";
             db.AddParameter(cmd, "pointsPerRupee", DbTypes.Types.Decimal).Value = 1;
             db.AddParameter(cmd, "rupeesPerPoint", DbTypes.Types.Decimal).Value = 1;
             db.AddParameter(cmd, "earnUnitRupees", DbTypes.Types.Decimal).Value = 100;
@@ -341,14 +344,15 @@ namespace Krios.Services.Krios
         private async Task InsertMainFranchise(IDb db, OrganizationRegistrationReq req, long orgId, long locationId)
         {
             await FranchiseService.EnsureAddressColumn(db);
+            await FranchiseService.EnsureGstRateColumn(db);
             var outletName = MainOutletName(req);
             const string query = @"
                 INSERT INTO franchises (
-                    ""orgId"", ""locationId"", name, type, address, city, owner, phone, gstin, royalty, ""goLive"", status,
+                    ""orgId"", ""locationId"", name, type, address, city, owner, phone, gstin, ""gstRate"", royalty, ""goLive"", status,
                     createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @name, @type, @address, @city, @owner, @phone, @gstin, @royalty, @goLive, @status,
+                    @orgId, @locationId, @name, @type, @address, @city, @owner, @phone, @gstin, @gstRate, @royalty, @goLive, @status,
                     @createdby, @createdon, @updatedby, @updatedon
                 );
             ";
@@ -364,6 +368,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "owner", DbTypes.Types.String).Value = req.adminName.Trim();
             db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = req.phone?.Trim() ?? "";
             db.AddParameter(cmd, "gstin", DbTypes.Types.String).Value = "";
+            db.AddParameter(cmd, "gstRate", DbTypes.Types.Decimal).Value = 5m;
             db.AddParameter(cmd, "royalty", DbTypes.Types.Decimal).Value = 0;
             db.AddParameter(cmd, "goLive", DbTypes.Types.Date).Value = today;
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = "Active";

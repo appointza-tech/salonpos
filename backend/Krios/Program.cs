@@ -63,6 +63,8 @@ namespace Krios
             builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
             builder.Services.Configure<ApplicationEnvironment>(builder.Configuration.GetSection("ApplicationSettings"));
             builder.Services.Configure<MailSettings>(builder.Configuration.GetSection("Mail"));
+            builder.Services.Configure<ApiPerfLogOptions>(builder.Configuration.GetSection("ApiPerfLog"));
+            builder.Services.AddSingleton<ApiPerfLogWriter>();
             var appSettings = builder.Configuration.GetSection("ApplicationSettings").Get<ApplicationEnvironment>();
             var redisConnection = appSettings?.redis?.connection_string?.Trim() ?? "";
             var redisEnabled = !string.IsNullOrWhiteSpace(redisConnection);
@@ -133,6 +135,7 @@ namespace Krios
             app.UseForwardedHeaders();
             app.UseResponseCompression();
             app.UseCors();
+            app.UseMiddleware<ApiPerfLoggingMiddleware>();
             app.UseSwagger();
             app.UseSwaggerUI();
             app.UseMiddleware<ErrorHandlerMiddleware>();

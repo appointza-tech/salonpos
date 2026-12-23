@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Home } from "@/pages/Home/Home";
 import { getStoredSession } from "@/context/AuthContext";
@@ -12,6 +13,8 @@ export const Route = createFileRoute("/")({
     const user = getStoredSession();
     if (user) throw redirect({ to: workspaceHomePath(user.role) });
     if (readCustomerSession()) throw redirect({ to: "/nearby" });
+    // Android/iOS shell skips marketing Home → login
+    if (Capacitor.isNativePlatform()) throw redirect({ to: "/login" });
   },
   head: () => ({
     meta: [

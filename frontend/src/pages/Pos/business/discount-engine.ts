@@ -31,7 +31,7 @@ export type QuoteInput = {
 export function quoteUnifiedSale(
   input: QuoteInput,
   db: Record<string, Row[]>,
-  ctx: { orgId: EntityId; locationId: EntityId },
+  ctx: { orgId: EntityId; locationId: EntityId; pricesIncludeGst?: boolean; defaultGstRate?: number },
 ): UnifiedQuote {
   const programs = (db["loyalty"] ?? []).filter((p) => String(p["orgId"]) === String(ctx.orgId));
   const org = (db["organizations"] ?? []).find((o) => String(o["orgId"]) === String(ctx.orgId));
@@ -92,6 +92,7 @@ export function quoteUnifiedSale(
     benefit.amount,
     rewardQuote.total + couponQuote.total,
     loyaltyValue,
+    { pricesIncludeGst: Boolean(ctx.pricesIncludeGst), defaultGstRate: Number(ctx.defaultGstRate) || 0 },
   );
   const pointsToEarn = earnPoints(t.taxable, rule);
 

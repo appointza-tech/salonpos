@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { CrudPage, type ModuleDef } from "@/components/CrudPage";
 import { Button } from "@/components/ui/button";
 import { useBillSettings, invoiceDisplayId } from "@/pages/Settings/bill-settings";
-import { printInvoiceRow } from "@/pages/Bill/print-bill";
+import { printStoredInvoice } from "@/pages/Bill/print-bill";
 import { normalizePhone } from "@/pages/Customers/customer-lookup";
 import { invoiceOutletName } from "@/pages/Invoices/invoice-rows";
 import { useTenant } from "@/tenant";
@@ -13,9 +13,13 @@ import { useData, type Row } from "@/store";
 
 export function Page() {
   const { settings } = useBillSettings();
-  const { org } = useTenant();
+  const { org, orgId } = useTenant();
   const navigate = useNavigate();
   const { allRows } = useData();
+  const orgRow = useMemo(
+    () => (allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(orgId)),
+    [allRows, orgId],
+  );
 
   const phoneByCustomerId = useMemo(() => {
     const map = new Map<string, string>();
@@ -55,11 +59,15 @@ export function Page() {
   };
 
   function printRow(row: Row) {
-    const pop = window.open(`/invoices/${row.id}/print`, "_blank", "noopener,noreferrer");
-    if (!pop) {
-      const ok = printInvoiceRow(row, settings, org.name, org.logo, allRows);
-      if (!ok) toast.error("Could not open the print dialog");
-    }
+    const ok = printStoredInvoice(row, {
+      orgRow,
+      orgId,
+      salonName: org.name,
+      logo: org.logo,
+      db: allRows,
+    });
+    if (!ok) toast.error("Allow pop-ups to print this invoice");
+    else toast.message("Print dialog opened", { description: invoiceDisplayId(row.id, settings.invoicePrefix) });
   }
 
   return (
@@ -84,21 +92,26 @@ export function Page() {
         return [bill, phone].filter(Boolean);
       }}
       rowActions={(row) => (
-        <>
-          <Button variant="ghost" size="icon" aria-label={`View ${String(row.id)}`} asChild>
+        <div className="flex items-center justify-end gap-1">
+          <Button variant="ghost" size="icon" className="size-9" aria-label={`View ${String(row.id)}`} asChild>
             <Link to="/invoices/$invoiceId" params={{ invoiceId: String(row.id) }}>
               <Eye className="size-4" />
             </Link>
           </Button>
           <Button
-            variant="ghost"
-            size="icon"
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5"
             aria-label={`Print ${String(row.id)}`}
-            onClick={() => printRow(row)}
+            onClick={(e) => {
+              e.stopPropagation();
+              printRow(row);
+            }}
           >
             <Printer className="size-4" />
+            Print
           </Button>
-        </>
+        </div>
       )}
     />
   );

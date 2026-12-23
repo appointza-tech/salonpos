@@ -468,9 +468,8 @@ export function Page() {
           <h2 className="font-display text-lg">{t("Bill")}</h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          {t("Edit the salon bill that prints after POS: logo, GSTIN, address, GST split and footer.")} POS line prices
-          are before GST — tax is added on top using each service rate (or the default below). The bill preview here
-          shows totals including GST for the sample line.
+          {t("Edit the salon bill that prints after POS: logo, address, GST split and footer.")} Settings are
+          per outlet (use the location switcher). GSTIN and GST % are set only on Outlets (franchises).
         </p>
         <Separator className="my-4" />
         <BillEditor />

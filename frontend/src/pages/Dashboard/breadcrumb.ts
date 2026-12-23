@@ -31,6 +31,7 @@ export function adminBreadcrumbLabel(pathname: string): string {
   if (pathname === "/users" || pathname.startsWith("/users/")) return "Users";
   if (pathname === "/roles" || pathname.startsWith("/roles/")) return "Roles & permissions";
   if (pathname === "/subscription" || pathname.startsWith("/subscription/")) return "Subscription";
+  if (pathname === "/platform" || pathname.startsWith("/platform/")) return "Platform console";
   if (pathname === "/settings" || pathname.startsWith("/settings/")) return "Settings";
   return "Admin Overview";
 }

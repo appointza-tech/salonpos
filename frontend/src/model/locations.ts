@@ -7,6 +7,8 @@ export class LocationRes {
   name: string = "";
   code: string = "";
   city: string = "";
+  state: string = "";
+  pincode: string = "";
   address: string = "";
   phone: string = "";
   email: string = "";
@@ -32,6 +34,8 @@ export class CreateLocationReq {
   name: string = "";
   code: string = "";
   city: string = "";
+  state: string = "";
+  pincode: string = "";
   address: string = "";
   phone: string = "";
   email: string = "";
@@ -56,6 +60,8 @@ export class UpdateLocationReq {
   name: string = "";
   code: string = "";
   city: string = "";
+  state: string = "";
+  pincode: string = "";
   address: string = "";
   phone: string = "";
   email: string = "";

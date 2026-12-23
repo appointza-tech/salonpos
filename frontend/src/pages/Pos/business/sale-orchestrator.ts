@@ -33,7 +33,12 @@ export function completeSale(
   const quote = quoteUnifiedSale(
     { customer, lines, discount, pointsRedeemed, rewards, couponCodes, paymentMethod: payment },
     store.db,
-    { orgId: tenant.orgId, locationId: tenant.locationId },
+    {
+      orgId: tenant.orgId,
+      locationId: tenant.locationId,
+      pricesIncludeGst: Boolean(tenant.pricesIncludeGst),
+      defaultGstRate: Number(tenant.defaultGstRate) || 0,
+    },
   );
 
   const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
@@ -85,7 +90,7 @@ export function completeSale(
     pointsRedeemed: redeem,
     pointsValue: Math.round(quote.loyaltyValue),
     pointsEarned: quote.pointsToEarn,
-    gstRate: lines[0]?.gstRate ?? parseBillSettings(orgRow?.["billSettings"])?.defaultGstRate ?? 18,
+    gstRate: lines[0]?.gstRate ?? (Number(tenant.defaultGstRate) || 5),
     tax: Math.round(quote.tax),
     total: Math.round(quote.total),
     payment,

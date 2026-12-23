@@ -17,7 +17,6 @@ import { Route as ChildSafetyRouteImport } from './routes/child-safety'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as NearbyRouteImport } from './routes/nearby'
-import { Route as PlatformRouteImport } from './routes/platform'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as WalkInRouteImport } from './routes/walk-in'
@@ -44,6 +43,7 @@ import { Route as AppLoyaltyRouteImport } from './routes/_app/loyalty'
 import { Route as AppMembershipsRouteImport } from './routes/_app/memberships'
 import { Route as AppOffersRouteImport } from './routes/_app/offers'
 import { Route as AppPayrollRouteImport } from './routes/_app/payroll'
+import { Route as AppPlatformRouteImport } from './routes/_app/platform'
 import { Route as AppPosRouteImport } from './routes/_app/pos'
 import { Route as AppPrizeWheelRouteImport } from './routes/_app/prize-wheel'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
@@ -123,11 +123,6 @@ const LoginRoute = LoginRouteImport.update({
 const NearbyRoute = NearbyRouteImport.update({
   id: '/nearby',
   path: '/nearby',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PlatformRoute = PlatformRouteImport.update({
-  id: '/platform',
-  path: '/platform',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -258,6 +253,11 @@ const AppOffersRoute = AppOffersRouteImport.update({
 const AppPayrollRoute = AppPayrollRouteImport.update({
   id: '/payroll',
   path: '/payroll',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPlatformRoute = AppPlatformRouteImport.update({
+  id: '/platform',
+  path: '/platform',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPosRoute = AppPosRouteImport.update({
@@ -475,7 +475,6 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/nearby': typeof NearbyRouteWithChildren
-  '/platform': typeof PlatformRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/walk-in': typeof WalkInRoute
@@ -501,6 +500,7 @@ export interface FileRoutesByFullPath {
   '/memberships': typeof AppMembershipsRoute
   '/offers': typeof AppOffersRoute
   '/payroll': typeof AppPayrollRoute
+  '/platform': typeof AppPlatformRoute
   '/pos': typeof AppPosRoute
   '/prize-wheel': typeof AppPrizeWheelRoute
   '/reports': typeof AppReportsRoute
@@ -550,7 +550,6 @@ export interface FileRoutesByTo {
   '/child-safety': typeof ChildSafetyRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
-  '/platform': typeof PlatformRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/walk-in': typeof WalkInRoute
@@ -573,6 +572,7 @@ export interface FileRoutesByTo {
   '/memberships': typeof AppMembershipsRoute
   '/offers': typeof AppOffersRoute
   '/payroll': typeof AppPayrollRoute
+  '/platform': typeof AppPlatformRoute
   '/pos': typeof AppPosRoute
   '/prize-wheel': typeof AppPrizeWheelRoute
   '/reports': typeof AppReportsRoute
@@ -626,7 +626,6 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/nearby': typeof NearbyRouteWithChildren
-  '/platform': typeof PlatformRoute
   '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/walk-in': typeof WalkInRoute
@@ -652,6 +651,7 @@ export interface FileRoutesById {
   '/_app/memberships': typeof AppMembershipsRoute
   '/_app/offers': typeof AppOffersRoute
   '/_app/payroll': typeof AppPayrollRoute
+  '/_app/platform': typeof AppPlatformRoute
   '/_app/pos': typeof AppPosRoute
   '/_app/prize-wheel': typeof AppPrizeWheelRoute
   '/_app/reports': typeof AppReportsRoute
@@ -705,7 +705,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/login'
     | '/nearby'
-    | '/platform'
     | '/privacy'
     | '/register'
     | '/walk-in'
@@ -731,6 +730,7 @@ export interface FileRouteTypes {
     | '/memberships'
     | '/offers'
     | '/payroll'
+    | '/platform'
     | '/pos'
     | '/prize-wheel'
     | '/reports'
@@ -780,7 +780,6 @@ export interface FileRouteTypes {
     | '/child-safety'
     | '/forgot-password'
     | '/login'
-    | '/platform'
     | '/privacy'
     | '/register'
     | '/walk-in'
@@ -803,6 +802,7 @@ export interface FileRouteTypes {
     | '/memberships'
     | '/offers'
     | '/payroll'
+    | '/platform'
     | '/pos'
     | '/prize-wheel'
     | '/reports'
@@ -855,7 +855,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/login'
     | '/nearby'
-    | '/platform'
     | '/privacy'
     | '/register'
     | '/walk-in'
@@ -881,6 +880,7 @@ export interface FileRouteTypes {
     | '/_app/memberships'
     | '/_app/offers'
     | '/_app/payroll'
+    | '/_app/platform'
     | '/_app/pos'
     | '/_app/prize-wheel'
     | '/_app/reports'
@@ -934,7 +934,6 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
   NearbyRoute: typeof NearbyRouteWithChildren
-  PlatformRoute: typeof PlatformRoute
   PrivacyRoute: typeof PrivacyRoute
   RegisterRoute: typeof RegisterRoute
   WalkInRoute: typeof WalkInRoute
@@ -997,13 +996,6 @@ declare module '@tanstack/react-router' {
       path: '/nearby'
       fullPath: '/nearby'
       preLoaderRoute: typeof NearbyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/platform': {
-      id: '/platform'
-      path: '/platform'
-      fullPath: '/platform'
-      preLoaderRoute: typeof PlatformRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -1186,6 +1178,13 @@ declare module '@tanstack/react-router' {
       path: '/payroll'
       fullPath: '/payroll'
       preLoaderRoute: typeof AppPayrollRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/platform': {
+      id: '/_app/platform'
+      path: '/platform'
+      fullPath: '/platform'
+      preLoaderRoute: typeof AppPlatformRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/pos': {
@@ -1627,6 +1626,7 @@ interface AppRouteChildren {
   AppMembershipsRoute: typeof AppMembershipsRoute
   AppOffersRoute: typeof AppOffersRoute
   AppPayrollRoute: typeof AppPayrollRoute
+  AppPlatformRoute: typeof AppPlatformRoute
   AppPosRoute: typeof AppPosRoute
   AppPrizeWheelRoute: typeof AppPrizeWheelRoute
   AppReportsRoute: typeof AppReportsRoute
@@ -1664,6 +1664,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMembershipsRoute: AppMembershipsRoute,
   AppOffersRoute: AppOffersRoute,
   AppPayrollRoute: AppPayrollRoute,
+  AppPlatformRoute: AppPlatformRoute,
   AppPosRoute: AppPosRoute,
   AppPrizeWheelRoute: AppPrizeWheelRoute,
   AppReportsRoute: AppReportsRoute,
@@ -1707,7 +1708,6 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
   NearbyRoute: NearbyRouteWithChildren,
-  PlatformRoute: PlatformRoute,
   PrivacyRoute: PrivacyRoute,
   RegisterRoute: RegisterRoute,
   WalkInRoute: WalkInRoute,

@@ -9,6 +9,7 @@ namespace Krios.Services.Krios
         private readonly IDbProvider dbprovider;
         private readonly IQueryBuilderProvider querybuilderprovider;
         private readonly RequestState requeststate;
+        private static bool statePincodeReady;
 
         public LocationService(
             IDbProvider dbprovider,
@@ -29,8 +30,9 @@ namespace Krios.Services.Krios
 
         public async Task<List<Location>> SelectTransaction(IDb db, LocationSelectReq req)
         {
+            await EnsureStatePincodeColumns(db);
             const string query = @"
-                SELECT id, ""orgId"", ""locationId"", name, code, city, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", name, code, city, state, pincode, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
                 FROM locations
             ";
 
@@ -70,12 +72,13 @@ namespace Krios.Services.Krios
 
         public async Task InsertTransaction(IDb db, Location entity)
         {
+            await EnsureStatePincodeColumns(db);
             const string query = @"
                 INSERT INTO locations (
-                    ""orgId"", ""locationId"", name, code, city, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", name, code, city, state, pincode, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @name, @code, @city, @address, @phone, @email, @timezone, @status, @lat, @lng, @placeId, @googleRating, @googleReviewCount, @googleSyncedAt, @googleMapsUrl, @googleSyncSource, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @name, @code, @city, @state, @pincode, @address, @phone, @email, @timezone, @status, @lat, @lng, @placeId, @googleRating, @googleReviewCount, @googleSyncedAt, @googleMapsUrl, @googleSyncSource, @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -117,6 +120,7 @@ namespace Krios.Services.Krios
 
         public async Task<bool> UpdateTransaction(IDb db, Location entity)
         {
+            await EnsureStatePincodeColumns(db);
             const string query = @"
                 UPDATE locations SET
                     ""orgId"" = @orgId,
@@ -124,6 +128,8 @@ namespace Krios.Services.Krios
                     name = @name,
                     code = @code,
                     city = @city,
+                    state = @state,
+                    pincode = @pincode,
                     address = @address,
                     phone = @phone,
                     email = @email,
@@ -187,6 +193,8 @@ namespace Krios.Services.Krios
                 name = reader["name"]?.ToString() ?? "",
                 code = reader["code"]?.ToString() ?? "",
                 city = reader["city"]?.ToString() ?? "",
+                state = ReadString(reader, "state"),
+                pincode = ReadString(reader, "pincode"),
                 address = reader["address"]?.ToString() ?? "",
                 phone = reader["phone"]?.ToString() ?? "",
                 email = reader["email"]?.ToString() ?? "",
@@ -216,6 +224,8 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "name", DbTypes.Types.String).Value = entity.name ?? "";
             db.AddParameter(cmd, "code", DbTypes.Types.String).Value = entity.code ?? "";
             db.AddParameter(cmd, "city", DbTypes.Types.String).Value = entity.city ?? "";
+            db.AddParameter(cmd, "state", DbTypes.Types.String).Value = entity.state ?? "";
+            db.AddParameter(cmd, "pincode", DbTypes.Types.String).Value = entity.pincode ?? "";
             db.AddParameter(cmd, "address", DbTypes.Types.String).Value = entity.address ?? "";
             db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = entity.phone ?? "";
             db.AddParameter(cmd, "email", DbTypes.Types.String).Value = entity.email ?? "";
@@ -233,6 +243,29 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = entity.updatedby ?? "";
             db.AddParameter(cmd, "updatedon", DbTypes.Types.Date).Value = entity.updatedon ?? DateTime.UtcNow.Date;
+        }
+
+        public static async Task EnsureStatePincodeColumns(IDb db)
+        {
+            if (statePincodeReady) return;
+            var stateCmd = db.GetCommand(@"ALTER TABLE locations ADD COLUMN IF NOT EXISTS state TEXT;");
+            await db.ExecuteNonQuery(stateCmd);
+            var pinCmd = db.GetCommand(@"ALTER TABLE locations ADD COLUMN IF NOT EXISTS pincode TEXT;");
+            await db.ExecuteNonQuery(pinCmd);
+            statePincodeReady = true;
+        }
+
+        private static string ReadString(DbDataReader reader, string column)
+        {
+            try
+            {
+                var value = reader[column];
+                return value == DBNull.Value ? "" : value?.ToString() ?? "";
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private static long ReadLong(DbDataReader reader, string column)

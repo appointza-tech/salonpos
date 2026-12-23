@@ -164,6 +164,9 @@ namespace Krios.Services.Krios
             if (string.IsNullOrEmpty(raw)) return "";
             if (!raw.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
                 return raw;
+            // Bill/settings saves often re-post the org row; never fail the whole Update on a bad/oversized data URL.
+            if (TryDecodeImage(raw) == null)
+                return "";
             var asset = new Asset
             {
                 orgId = orgId,

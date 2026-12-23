@@ -8,9 +8,14 @@ export class FranchiseRes {
   type: string = "";
   address: string = "";
   city: string = "";
+  state: string = "";
+  pincode: string = "";
   owner: string = "";
   phone: string = "";
   gstin: string = "";
+  gstRate: number = 5;
+  /** When gstRate > 0: true = prices already include GST; false = add GST on the bill. */
+  pricesIncludeGst: boolean = false;
   royalty: number = 0;
   goLive: string = "";
   status: string = "";
@@ -27,9 +32,13 @@ export class CreateFranchiseReq {
   type: string = "";
   address: string = "";
   city: string = "";
+  state: string = "";
+  pincode: string = "";
   owner: string = "";
   phone: string = "";
   gstin: string = "";
+  gstRate: number = 5;
+  pricesIncludeGst: boolean = false;
   royalty: number = 0;
   goLive: string = "";
   status: string = "";
@@ -45,9 +54,13 @@ export class UpdateFranchiseReq {
   type: string = "";
   address: string = "";
   city: string = "";
+  state: string = "";
+  pincode: string = "";
   owner: string = "";
   phone: string = "";
   gstin: string = "";
+  gstRate: number = 5;
+  pricesIncludeGst: boolean = false;
   royalty: number = 0;
   goLive: string = "";
   status: string = "";

@@ -21,12 +21,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
   const { user, signOut } = useAuth();
-  const { org, scopeLabel, loading: tenantLoading } = useTenant();
+  const { org, tenants, error: tenantError, scopeLabel, loading: tenantLoading } = useTenant();
   const { allowedNav, canViewHere } = usePermissions();
   const navigate = useNavigate();
   const t = useT();
   const { reloadCollections } = useData();
   const orgReady = Number(org.orgId) > 0;
+
+  useEffect(() => {
+    if (!user) {
+      navigate({ to: "/login" });
+      return;
+    }
+    if (tenantLoading || user.role === "SUPER_ADMIN") return;
+    // Sticky orgId alone is not enough — org must load from the API, or sign out.
+    const orgMissing = tenants.length === 0 || Boolean(tenantError) || !orgReady;
+    if (!orgMissing) return;
+    signOut();
+    navigate({ to: "/login" });
+  }, [tenantLoading, user, orgReady, tenants.length, tenantError, signOut, navigate]);
 
   useEffect(() => {
     if (tenantLoading || !orgReady || !canViewHere) return;
@@ -40,6 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const titles: Record<string, string> = {
       "/dashboard": "Dashboard — Krios",
+      "/platform": "Platform console — Krios",
       "/reports": "Reports — Krios",
       "/coupons": "Coupons — Krios",
       "/prize-wheel": "Guest prizes — Krios",
@@ -50,6 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/offers": "QR Offers — Krios",
       "/growth": "Growth — Krios",
       "/memberships": "Memberships — Krios",
+      "/subscription": "Subscription — Krios",
     };
     const base = pathname.split("?")[0] ?? "";
     const hit = Object.entries(titles).find(([path]) => base === path || base.startsWith(`${path}/`));
@@ -65,12 +80,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         <div className="flex items-center gap-2.5 px-5 py-5">
-          <img src={salonLogoUrl(org.logo)} alt={org.name} width={36} height={36} className="size-9 shrink-0 object-contain" />
+          <img
+            src={salonLogoUrl(org.logo)}
+            alt={user?.role === "SUPER_ADMIN" && !orgReady ? "Platform" : org.name}
+            width={36}
+            height={36}
+            className="size-9 shrink-0 object-contain"
+          />
           <div className="min-w-0">
             <p className="font-display truncate text-[15px] leading-tight font-semibold text-sidebar-foreground">
-              {org.name}
+              {user?.role === "SUPER_ADMIN" && !orgReady ? "Platform" : org.name || "Workspace"}
             </p>
-            <p className="truncate text-[11px] text-muted-foreground">{org.domain || scopeLabel} · Krios</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {user?.role === "SUPER_ADMIN" && !orgReady
+                ? "Super Admin · Krios"
+                : `${org.domain || scopeLabel} · Krios`}
+            </p>
           </div>
         </div>
 

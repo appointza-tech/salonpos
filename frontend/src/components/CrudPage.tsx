@@ -41,6 +41,7 @@ import { useListView } from "@/list-view";
 import { usePermissions } from "@/pages/Roles/permissions";
 import { useT } from "@/i18n/LanguageContext";
 import { cleanEmail, cleanPassword } from "@/utils/credentials";
+import { downloadXlsx } from "@/utils/export-xlsx";
 
 export type FieldType = "text" | "number" | "date" | "time" | "textarea" | "select" | "password";
 
@@ -313,8 +314,27 @@ export function CrudPage({
     }
   }
 
-  function exportJson() {
-    toast.info(t("Exported to JSON"), { description: t("{count} rows", { count: filtered.length }) });
+  function exportExcel() {
+    if (!filtered.length) {
+      toast.error(t("Nothing to export"));
+      return;
+    }
+    const headers = tableFields.map((f) => f.label);
+    const rows = filtered.map((row) =>
+      tableFields.map((field) => {
+        const custom = displayValue?.(field, row);
+        if (custom != null) return custom;
+        const raw = row[field.name];
+        if (raw == null) return "";
+        if (typeof raw === "number") return raw;
+        return String(raw);
+      }),
+    );
+    const safe = String(module.title || module.key || "export")
+      .replace(/[^A-Za-z0-9_-]+/g, "_")
+      .replace(/^_|_$/g, "") || "export";
+    downloadXlsx(`${safe}.xlsx`, headers, rows);
+    toast.success(t("Download started"), { description: t("{count} rows", { count: filtered.length }) });
   }
 
   const inlineFields = useMemo(() => {
@@ -458,7 +478,7 @@ export function CrudPage({
           </div>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <Button variant="outline" size="sm" onClick={exportJson}>
+          <Button variant="outline" size="sm" onClick={exportExcel}>
             <Download /> {t("Export")}
           </Button>
           {canCreateHere && !readOnly && (
