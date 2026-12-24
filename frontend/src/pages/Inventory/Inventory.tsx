@@ -96,9 +96,11 @@ export function Page() {
   const { allRows, create } = useData();
   const { org, location, locationId, orgId } = useTenant();
   const [importOpen, setImportOpen] = useState(false);
-  const targetLocationId = locationId === "all" ? String(org.locations[0]?.locationId ?? "") : String(locationId);
+  const targetLocationId = String(locationId);
   const targetOutletName =
-    location?.name ?? org.locations.find((l) => String(l.locationId) === targetLocationId)?.name ?? "this outlet";
+    locationId === "all"
+      ? "the selected outlet"
+      : (location?.name ?? org.locations.find((l) => String(l.locationId) === targetLocationId)?.name ?? "this outlet");
   const inlineFields = inventoryModule.fields.filter((f) => f.table && f.name !== "stock").map((f) => f.name);
   const vendors = useMemo(
     () => (allRows["vendors"] ?? []).filter((v) => String(v["orgId"]) === String(orgId)),
@@ -143,13 +145,15 @@ export function Page() {
         targetLocationId={targetLocationId}
         targetOutletName={targetOutletName}
         rows={(allRows["inventory"] ?? []).filter((s) => String(s["orgId"]) === String(orgId))}
-        onImport={async (picked) => {
+        onImport={async (picked, target) => {
+          const destId = target?.locationId || targetLocationId;
+          const destName = target?.name || targetOutletName;
           for (const row of picked) {
             await create("inventory", {
               ...row,
               id: 0,
-              locationId: Number(targetLocationId) || 0,
-              outlet: targetOutletName,
+              locationId: Number(destId) || 0,
+              outlet: destName,
               stock: 0,
             });
           }
