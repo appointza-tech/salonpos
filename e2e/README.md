@@ -100,7 +100,7 @@ Workers stay at 1. The suite shares one organisation, so revenue and role-count 
 | `roles-access` | Repeated `/roles` visits do not insert roles. Users → Create User lists roles without opening `/roles`. A receptionist sees one outlet, not the other outlet's customers, and is denied `/reports`, `/settings`, `/users`, `/payroll`, `/roles`. `POST /api/Customer/Select` with the other location and `POST /api/User/Select` return 401 or 403. A stylist sees only their client and cannot open those admin URLs or `/pos`. |
 | `smoke` | Every `createFileRoute` path under `frontend/src/routes`, with ids filled in. No uncaught page error, no 5xx, no blank body. |
 
-`pos-billing` also has a skipped test: **Reports expenses and profit**. `bussines.md` does not define those figures, and pull request #1 did not add them.
+`pos-billing` also covers **Reports expenses and profit**: after a POS sale and an approved expense, Reports shows net revenue (ex-GST), expenses, staff commissions, and net profit using `Profit = Net Revenue (ex-GST) − Expenses − Staff Commissions`.
 
 Names created by the suite start with `QA TEST E2E <timestamp>`.
 

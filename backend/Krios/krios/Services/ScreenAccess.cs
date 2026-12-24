@@ -44,7 +44,7 @@ namespace Krios.Services.Krios
         public static readonly string[] OutletManagerPaths =
         {
             "/dashboard", "/front-desk", "/customers", "/appointments", "/pos", "/invoices", "/walk-in", "/services", "/feedback",
-            "/memberships", "/growth", "/loyalty", "/offers", "/coupons", "/prize-wheel", "/campaigns", "/inventory", "/vendors", "/reports", "/setup",
+            "/memberships", "/growth", "/loyalty", "/offers", "/coupons", "/prize-wheel", "/campaigns", "/inventory", "/vendors", "/expenses", "/reports", "/setup",
         };
 
         /// <summary>Controllers any signed-in org member may read (shell, outlet list). Writes still need a screen.</summary>
@@ -63,7 +63,8 @@ namespace Krios.Services.Krios
             ["Role"] = new[] { "/roles", "/users" },
             ["Payroll"] = new[] { "/payroll" },
             ["Commission"] = new[] { "/commissions", "/reports", "/payroll" },
-            ["Expense"] = new[] { "/expenses" },
+            ["Expense"] = new[] { "/expenses", "/reports" },
+            ["Report"] = new[] { "/reports" },
             ["Vendor"] = new[] { "/vendors", "/expenses", "/inventory" },
             ["Inventory"] = new[] { "/inventory", "/pos" },
             ["StockMovement"] = new[] { "/inventory", "/pos" },
@@ -109,7 +110,7 @@ namespace Krios.Services.Krios
         private static readonly HashSet<string> ClampControllers = new(StringComparer.OrdinalIgnoreCase)
         {
             "Invoice", "Appointment", "Staff", "Service", "Shift", "Attendance", "Leave",
-            "Payroll", "Commission", "Expense", "Feedback", "QrCheckin", "User", "Membership", "MembershipUsage",
+            "Payroll", "Commission", "Expense", "Report", "Feedback", "QrCheckin", "User", "Membership", "MembershipUsage",
             "Customer", "Inventory", "StockMovement", "ServiceProduct", "Vendor",
             "LoyaltyTransaction", "Coupon", "Voucher", "Campaign",
         };

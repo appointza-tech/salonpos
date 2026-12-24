@@ -15,6 +15,19 @@ export type SalesSummary = {
   avgTicket: number;
 };
 
+export type ProfitSummary = {
+  collectedRevenue: number;
+  tax: number;
+  netRevenue: number;
+  expenses: number;
+  staffCommissions: number;
+  netProfit: number;
+};
+
+export type ExpenseCategoryRow = { name: string; amount: number; count: number };
+
+export const PROFIT_FORMULA = "Profit = Net Revenue (ex-GST) − Expenses − Staff Commissions";
+
 function pad(n: number) {
   return String(n).padStart(2, "0");
 }
@@ -80,6 +93,70 @@ export function invoiceDiscountTotal(inv: Row): number {
   const tax = Number(inv["tax"] ?? 0);
   const total = Number(inv["total"] ?? 0);
   return Math.max(0, Math.round(subtotal + tax - total));
+}
+
+export function invoiceNetRevenueExGst(inv: Row): number {
+  const total = Number(inv["total"] ?? 0);
+  const tax = Number(inv["tax"] ?? 0);
+  return Math.max(0, total - tax);
+}
+
+export function countsTowardProfit(status: unknown): boolean {
+  const value = String(status ?? "").trim();
+  if (!value) return true;
+  return !/^rejected$/i.test(value) && !/^inactive$/i.test(value);
+}
+
+function inScope(row: Row, orgId?: EntityId, locationId?: EntityId) {
+  if (orgId && String(row["orgId"]) !== String(orgId)) return false;
+  if (locationId != null && String(locationId) !== "" && String(locationId) !== "all" && String(row["locationId"]) !== String(locationId)) {
+    return false;
+  }
+  return true;
+}
+
+export function scopedExpenses(expenses: Row[], range: PeriodRange, orgId?: EntityId, locationId?: EntityId) {
+  return expenses.filter((row) => {
+    if (!countsTowardProfit(row["status"])) return false;
+    if (!inScope(row, orgId, locationId)) return false;
+    return inPeriod(String(row["date"] ?? ""), range);
+  });
+}
+
+export function scopedCommissions(commissions: Row[], range: PeriodRange, orgId?: EntityId, locationId?: EntityId) {
+  return commissions.filter((row) => {
+    if (!countsTowardProfit(row["status"])) return false;
+    if (!inScope(row, orgId, locationId)) return false;
+    return inPeriod(String(row["date"] ?? ""), range);
+  });
+}
+
+export function summarizeProfit(invoices: Row[], expenses: Row[], commissions: Row[]): ProfitSummary {
+  const collectedRevenue = Math.round(invoices.reduce((s, i) => s + Number(i["total"] ?? 0), 0));
+  const tax = Math.round(invoices.reduce((s, i) => s + Number(i["tax"] ?? 0), 0));
+  const netRevenue = Math.round(invoices.reduce((s, i) => s + invoiceNetRevenueExGst(i), 0));
+  const expenseTotal = Math.round(expenses.reduce((s, e) => s + Number(e["amount"] ?? 0), 0));
+  const staffCommissions = Math.round(commissions.reduce((s, c) => s + Number(c["amount"] ?? 0), 0));
+  return {
+    collectedRevenue,
+    tax,
+    netRevenue,
+    expenses: expenseTotal,
+    staffCommissions,
+    netProfit: Math.round(netRevenue - expenseTotal - staffCommissions),
+  };
+}
+
+export function expensesByCategory(expenses: Row[]): ExpenseCategoryRow[] {
+  const map = new Map<string, { amount: number; count: number }>();
+  for (const row of expenses) {
+    const name = String(row["category"] ?? "").trim() || "Other";
+    const prev = map.get(name) ?? { amount: 0, count: 0 };
+    map.set(name, { amount: prev.amount + Number(row["amount"] ?? 0), count: prev.count + 1 });
+  }
+  return [...map.entries()]
+    .map(([name, v]) => ({ name, amount: Math.round(v.amount), count: v.count }))
+    .sort((a, b) => b.amount - a.amount);
 }
 
 export function summarizeSales(invoices: Row[]): SalesSummary {

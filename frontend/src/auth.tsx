@@ -304,6 +304,7 @@ export const ROLE_NAV: Record<Role, string[] | "all"> = {
     "/campaigns",
     "/inventory",
     "/vendors",
+    "/expenses",
     "/reports",
     "/setup",
   ],

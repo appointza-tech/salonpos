@@ -4,10 +4,17 @@ import { Input } from "@/components/ui/input";
 import { CrudPage, type ModuleDef } from "@/components/CrudPage";
 import { StockFlowNote } from "@/components/StockFlowNote";
 import { skuName, useStockService } from "@/pages/Inventory/stock";
+import type { Row } from "@/store";
 
 const title = "Expenses";
 const description = "Approved product purchases post a Purchase movement. Other categories never touch stock.";
 const NONE = "__none__";
+
+function todayIso() {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 const expensesModule: ModuleDef = {
   key: "expenses",
@@ -49,6 +56,12 @@ export function Page() {
           if (field.name === "skuId") return row["skuId"] ? `${skuName(stock.skus, row["skuId"])} (${row["skuId"]})` : "—";
           return undefined;
         }}
+        prepareNew={(row: Row) => ({
+          ...row,
+          date: String(row["date"] ?? "") || todayIso(),
+          status: String(row["status"] ?? "") || "Pending",
+          payment: String(row["payment"] ?? "") || "Cash",
+        })}
         extraFields={({ editing, setEditing }) => {
           if (String(editing["category"]) !== "Purchase") return null;
           const skuId = String(editing["skuId"] ?? "");

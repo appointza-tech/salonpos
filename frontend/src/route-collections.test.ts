@@ -21,6 +21,7 @@ describe("collectionKeysForPath", () => {
     expect(collectionKeysForPath("/inventory")).toContain("stockMovements");
     expect(collectionKeysForPath("/commissions")).toContain("commissions");
     expect(collectionKeysForPath("/reports")).toContain("commissions");
+    expect(collectionKeysForPath("/reports")).toContain("expenses");
     expect(collectionKeysForPath("/customers/55")).toEqual(
       expect.arrayContaining(["invoices", "loyaltyTransactions", "qrCheckins", "appointments"]),
     );

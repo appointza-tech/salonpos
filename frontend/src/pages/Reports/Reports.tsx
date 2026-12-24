@@ -6,10 +6,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { downloadCsv } from "@/pages/Reports/export-csv";
 import {
   PERIOD_OPTIONS,
+  PROFIT_FORMULA,
+  expensesByCategory,
   paidInvoices,
   periodRange,
   revenueByServices,
   revenueByStylists,
+  scopedCommissions,
+  scopedExpenses,
+  summarizeProfit,
   summarizeSales,
   type ReportPeriod,
 } from "@/pages/Reports/sales-analytics";
@@ -29,6 +34,17 @@ export function Page() {
     [allRows.invoices, range, orgId, locationId],
   );
   const summary = useMemo(() => summarizeSales(invoices), [invoices]);
+  const outletScope = locationId === "all" ? undefined : locationId;
+  const expenses = useMemo(
+    () => scopedExpenses(allRows.expenses ?? [], range, orgId, outletScope),
+    [allRows.expenses, range, orgId, outletScope],
+  );
+  const commissions = useMemo(
+    () => scopedCommissions(allRows.commissions ?? [], range, orgId, outletScope),
+    [allRows.commissions, range, orgId, outletScope],
+  );
+  const profit = useMemo(() => summarizeProfit(invoices, expenses, commissions), [invoices, expenses, commissions]);
+  const expenseCategories = useMemo(() => expensesByCategory(expenses), [expenses]);
   const byService = useMemo(
     () => revenueByServices(invoices, allRows.commissions ?? [], allRows.services ?? []),
     [invoices, allRows.commissions, allRows.services],
@@ -43,6 +59,11 @@ export function Page() {
       `revenue-${range.start}-${range.end}.csv`,
       ["Type", "Name", "Revenue", "Count"],
       [
+        ["Profit", "Net revenue (ex-GST)", profit.netRevenue, profit.netProfit],
+        ["Profit", "Expenses", profit.expenses, expenses.length],
+        ["Profit", "Staff commissions", profit.staffCommissions, commissions.length],
+        ["Profit", "Net profit", profit.netProfit, invoices.length],
+        ...expenseCategories.map((r) => ["Expense", r.name, r.amount, r.count]),
         ...byService.map((r) => ["Service", r.name, r.revenue, r.count]),
         ...byStylist.map((r) => ["Stylist", r.name, r.revenue, r.count]),
       ],
@@ -76,6 +97,46 @@ export function Page() {
         <Stat label="Invoices" value={String(summary.invoices)} />
         <Stat label="Discounts" value={`₹${summary.discounts.toLocaleString("en-IN")}`} />
         <Stat label="Avg ticket" value={`₹${summary.avgTicket.toLocaleString("en-IN")}`} />
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+        <h2 className="text-sm font-semibold">Profit</h2>
+        <p className="mt-1 text-sm text-muted-foreground" data-testid="reports-profit-formula">
+          {PROFIT_FORMULA}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Net revenue is paid invoice totals minus GST. Expenses exclude Rejected rows. Staff commissions come from POS.
+        </p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Stat testId="reports-net-revenue" label="Net revenue (ex-GST)" value={`₹${profit.netRevenue.toLocaleString("en-IN")}`} />
+          <Stat testId="reports-expenses" label="Expenses" value={`₹${profit.expenses.toLocaleString("en-IN")}`} />
+          <Stat testId="reports-commissions" label="Staff commissions" value={`₹${profit.staffCommissions.toLocaleString("en-IN")}`} />
+          <Stat testId="reports-profit" label="Net profit" value={`₹${profit.netProfit.toLocaleString("en-IN")}`} />
+        </div>
+        {expenseCategories.length > 0 ? (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs tracking-wide text-muted-foreground uppercase">
+                  <th className="py-2 font-medium">Expense category</th>
+                  <th className="py-2 text-right font-medium">Count</th>
+                  <th className="py-2 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {expenseCategories.map((row) => (
+                  <tr key={row.name} className="border-b border-border last:border-0">
+                    <td className="py-2">{row.name}</td>
+                    <td className="py-2 text-right tabular-nums">{row.count}</td>
+                    <td className="py-2 text-right tabular-nums">₹{row.amount.toLocaleString("en-IN")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground">No expenses recorded in this period.</p>
+        )}
       </section>
 
       <ReportChart title="Revenue by service" data={byService.slice(0, 12)} />
