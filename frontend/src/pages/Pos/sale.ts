@@ -333,7 +333,6 @@ export function useSaleQuote(
 }
 
 export const AUDIT = "auditLog";
-export const MEMBERSHIP_USAGE = "membershipUsage";
 
 export function usePostSale() {
   const { allRows, create, update, applyCache, orgId, reload } = useData();
@@ -454,39 +453,4 @@ export function usePostSale() {
     },
     [allRows, create, update, applyCache, orgId, org.orgId, location, locationId, stock, reload],
   );
-}
-
-/** Refund a paid invoice — reverses loyalty and marks invoice refunded. */
-export async function postInvoiceRefund(
-  store: { db: Record<string, Row[]>; create: (c: string, r: Row, o?: string) => void; update: (c: string, id: string, r: Row) => void },
-  input: { invoiceId: EntityId; orgId: EntityId; reason?: string },
-) {
-  try {
-    const res = await invoiceService.refund({
-      id: toApiId(input.invoiceId),
-      orgId: toApiId(input.orgId),
-      reason: input.reason ?? "",
-    });
-    if (res.success) return { ok: true };
-    if (res.errorMessage) return { ok: false, error: res.errorMessage };
-  } catch {
-    /* fall through to local store */
-  }
-
-  const invoice = (store.db["invoices"] ?? []).find((i) => String(i.id) === input.invoiceId);
-  if (!invoice) return { ok: false, error: "Invoice not found" };
-  if (String(invoice["status"]) === "Refunded") return { ok: false, duplicate: true, error: "Already refunded" };
-
-  store.update("invoices", input.invoiceId, { ...invoice, status: "Refunded" });
-  store.create(AUDIT, {
-    id: `AU-${Date.now()}`,
-    at: new Date().toISOString().slice(0, 16).replace("T", " "),
-    entity: "Invoice",
-    reference: input.invoiceId,
-    action: "Refunded",
-    detail: input.reason ?? "Invoice refunded",
-    locationId: String(invoice["locationId"] ?? ""),
-  });
-
-  return { ok: true };
 }

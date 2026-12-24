@@ -212,11 +212,5 @@ namespace Krios.Services.Krios
             var value = reader[column];
             return value == DBNull.Value ? null : Convert.ToDateTime(value);
         }
-
-        private static bool ReadBool(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value != DBNull.Value && Convert.ToBoolean(value);
-        }
     }
 }

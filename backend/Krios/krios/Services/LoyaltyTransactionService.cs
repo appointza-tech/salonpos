@@ -230,12 +230,6 @@ namespace Krios.Services.Krios
             return value == DBNull.Value ? null : Convert.ToDateTime(value);
         }
 
-        private static bool ReadBool(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value != DBNull.Value && Convert.ToBoolean(value);
-        }
-
         public async Task<LoyaltyPostPointsRes> PostPointsTransaction(IDb db, LoyaltyPostPointsReq req)
         {
             var res = new LoyaltyPostPointsRes();

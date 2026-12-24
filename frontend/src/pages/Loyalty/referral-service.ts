@@ -501,17 +501,3 @@ export function applyReferralOnFirstService(
   }
   return { ok: true as const, referrer };
 }
-
-/** @deprecated Use applyReferralOnFirstService — referrals no longer apply on signup/walk-in. */
-export function applyReferralOnSignup(
-  store: LoyaltyStore,
-  input: {
-    newCustomer: Row;
-    orgId: EntityId;
-    locationId: EntityId;
-    referredByCode?: string;
-    services?: Row[];
-  },
-) {
-  return applyReferralOnFirstService(store, { ...input, hasService: false });
-}

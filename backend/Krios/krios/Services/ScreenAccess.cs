@@ -291,9 +291,6 @@ namespace Krios.Services.Krios
                 StringComparer.OrdinalIgnoreCase);
         }
 
-        private static bool IsAll(string? value) =>
-            string.Equals((value ?? "").Trim(), "all", StringComparison.OrdinalIgnoreCase);
-
         private static bool HasPath(HashSet<string>? granted, string screen)
         {
             if (granted == null) return true;
