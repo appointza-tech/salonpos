@@ -190,7 +190,7 @@ export function LoginPage() {
     toast.success(`Signed in as ${res.name}`, {
       description: isSuperAdmin ? "Super Admin · platform" : orgName || undefined,
     });
-    navigate({ to: workspaceHomePath(apiRole) });
+    navigate({ to: workspaceHomePath(apiRole, isSuperAdmin ? "all" : res.viewPaths) as "/dashboard" });
   }
 
   async function loginCustomer(e: React.FormEvent) {

@@ -12,6 +12,7 @@ namespace Krios.Services.Krios
         private readonly LoginRateLimiter loginRateLimiter;
         private readonly IHttpContextAccessor httpContextAccessor;
         private readonly RoleService roleService;
+        private readonly RefreshTokenService refreshTokenService;
 
         public UserLoginService(
             IDbProvider dbprovider,
@@ -19,7 +20,8 @@ namespace Krios.Services.Krios
             JwtTokenService jwtTokenService,
             LoginRateLimiter loginRateLimiter,
             IHttpContextAccessor httpContextAccessor,
-            RoleService roleService)
+            RoleService roleService,
+            RefreshTokenService refreshTokenService)
         {
             this.dbprovider = dbprovider;
             this.cryptography = cryptography;
@@ -27,6 +29,7 @@ namespace Krios.Services.Krios
             this.loginRateLimiter = loginRateLimiter;
             this.httpContextAccessor = httpContextAccessor;
             this.roleService = roleService;
+            this.refreshTokenService = refreshTokenService;
         }
 
         public async Task<UserLoginRes> Login(UserLoginReq req)
@@ -152,7 +155,47 @@ namespace Krios.Services.Krios
                 language = UserLanguageSchema.Normalize(user.language),
             };
             jwtTokenService.AttachToLogin(res);
+            await refreshTokenService.PersistAsync(res.userId, res.refresh_token, DateTime.UtcNow.AddDays(365));
             return res;
+        }
+
+        public async Task<UserLoginRes> RefreshSession(AuthRefreshReq req)
+        {
+            var userId = await refreshTokenService.ConsumeAsync(req.refresh_token);
+            if (userId <= 0 && jwtTokenService.TryValidate(req.access_token, out var current) && current.UserId > 0)
+                userId = current.UserId;
+            if (userId <= 0)
+                throw new AppException(AppException.ErrorCodes.InvalidCredential, "Session expired. Please sign in again.");
+
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+            var user = await GetUserById(db, userId);
+            if (user == null)
+                throw new AppException(AppException.ErrorCodes.InvalidCredential, "Session expired. Please sign in again.");
+            if (string.Equals(user.status, "Inactive", StringComparison.OrdinalIgnoreCase))
+                throw new AppException(AppException.ErrorCodes.InvalidCredential, "User is not active.");
+
+            if (string.Equals(user.role, "CUSTOMER", StringComparison.OrdinalIgnoreCase))
+            {
+                var customerRes = new UserLoginRes
+                {
+                    userId = user.id,
+                    email = CredentialUtil.NormalizeEmail(user.email),
+                    name = user.name.Trim(),
+                    role = "CUSTOMER",
+                    organizationId = 0,
+                    orgId = 0,
+                    locationId = 0,
+                    language = UserLanguageSchema.Normalize(user.language),
+                };
+                jwtTokenService.AttachToLogin(customerRes);
+                await refreshTokenService.PersistAsync(customerRes.userId, customerRes.refresh_token, DateTime.UtcNow.AddDays(365));
+                return customerRes;
+            }
+
+            var org = await GetOrganization(db, user.orgId);
+            var resolvedOrgId = ResolveOrgId(user.orgId, org);
+            return await ToLoginRes(user, org, resolvedOrgId, mustChangePassword: false);
         }
 
         public async Task<UserLoginRes> UpdateProfile(UserProfileUpdateReq req)

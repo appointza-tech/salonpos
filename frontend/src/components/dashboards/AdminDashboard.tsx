@@ -163,29 +163,7 @@ export function AdminDashboard() {
             {location ? ` · ${location.city}` : ""}
           </>
         }
-        extra={
-          <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3">
-            <span className="text-xs text-muted-foreground">Public booking link</span>
-            <a
-              href={`/${tenant.slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-xs text-primary hover:underline"
-            >
-              {origin}/{tenant.slug}
-            </a>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(`${window.location.origin}/${tenant.slug}`);
-                toast.success("Booking link copied — share it with customers");
-              }}
-            >
-              Copy link
-            </Button>
-          </div>
-        }
+        extra={null}
         actions={
           isDemoSalon ? (
             <Button
@@ -204,25 +182,77 @@ export function AdminDashboard() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Select value={period} onValueChange={(v) => setPeriod(v as ReportPeriod)}>
-          <SelectTrigger className="w-[140px]" aria-label="Report period"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {PERIOD_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Link to="/reports" className="text-sm text-primary hover:underline inline-flex items-center gap-1">
-          Full reports & export <ArrowRight className="size-3.5" />
-        </Link>
-      </div>
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+          <p className="text-xs text-muted-foreground">Public booking URL</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a
+              href={`/${tenant.slug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="min-w-0 flex-1 truncate font-mono text-xs text-primary hover:underline"
+            >
+              {origin}/{tenant.slug}
+            </a>
+            <Button variant="outline" size="sm" onClick={() => void copyBookingUrl()}>
+              Copy link
+            </Button>
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm font-semibold">Reports / KPI summary</p>
+            <div className="flex items-center gap-2">
+              <Select value={period} onValueChange={(v) => setPeriod(v as ReportPeriod)}>
+                <SelectTrigger className="w-[140px]" aria-label="Report period"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {PERIOD_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Link to="/reports" className="text-sm text-primary hover:underline inline-flex items-center gap-1">
+                Full reports <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <DashStat testId="dash-collected-revenue" icon={IndianRupee} label="Collected revenue" value={statsReady ? `₹${revenue.toLocaleString("en-IN")}` : "…"} hint={statsReady ? `${range.label} · ${sales.invoices} invoices` : "Loading invoices"} />
+            <DashStat icon={CalendarDays} label="Open bookings" value={String(upcoming.length)} hint="Pending + confirmed" />
+            <DashStat icon={Users} label="Customers" value={String((db["customers"] ?? []).length)} hint="Across outlets in view" />
+            <DashStat icon={Star} label="Avg. rating" value={String(avgRating)} hint={`${ratings.length} feedback entries`} />
+          </div>
+        </div>
+      </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <DashStat testId="dash-collected-revenue" icon={IndianRupee} label="Collected revenue" value={statsReady ? `₹${revenue.toLocaleString("en-IN")}` : "…"} hint={statsReady ? `${range.label} · ${sales.invoices} invoices` : "Loading invoices"} />
-        <DashStat icon={CalendarDays} label="Open bookings" value={String(upcoming.length)} hint="Pending + confirmed" />
-        <DashStat icon={Users} label="Customers" value={String((db["customers"] ?? []).length)} hint="Across outlets in view" />
-        <DashStat icon={Star} label="Avg. rating" value={String(avgRating)} hint={`${ratings.length} feedback entries`} />
+      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <h2 className="text-base font-semibold tracking-tight">Quick Actions</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            { to: "/services", icon: ClipboardList, color: "bg-orange-100 text-orange-600", title: "Service catalogue", text: "Add, edit, or remove services and combos." },
+            { to: "/settings", icon: Palette, color: "bg-blue-100 text-blue-600", title: "Change Style", text: "Modify colors, logo, and branding globally." },
+            { to: "/services", icon: Upload, color: "bg-muted text-muted-foreground", title: "Import services", text: "Copy services from another outlet into this one." },
+            { to: "/loyalty", icon: QrCode, color: "bg-violet-100 text-violet-700", title: "Loyalty & QR", text: "Programs, wheel prizes, and outlet QR codes." },
+            { to: "/campaigns", icon: MessageCircle, color: "bg-emerald-100 text-emerald-700", title: "WhatsApp campaigns", text: "Reminders and offers via WhatsApp.", badge: waOn ? "ON" : "OFF" },
+          ].map((action) => (
+            <Link
+              key={action.title}
+              to={action.to}
+              className="relative rounded-xl border border-border p-4 transition-colors hover:bg-accent"
+            >
+              {"badge" in action && action.badge && (
+                <Badge variant="secondary" className="absolute top-3 right-3 text-[10px]">
+                  {action.badge}
+                </Badge>
+              )}
+              <span className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}>
+                <action.icon className="size-4" />
+              </span>
+              <p className="mt-3 text-sm font-semibold">{action.title}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{action.text}</p>
+            </Link>
+          ))}
+        </div>
       </section>
 
       <section className="grid gap-6 lg:grid-cols-3">
@@ -287,60 +317,28 @@ export function AdminDashboard() {
         </div>
       </section>
 
-      <section className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Active items</p>
-              <ClipboardList className="size-4 text-muted-foreground" />
-            </div>
-            <p className="font-display mt-4 text-4xl tracking-tight">{activeItems}</p>
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Active items</p>
+            <ClipboardList className="size-4 text-muted-foreground" />
           </div>
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Categories</p>
-              <List className="size-4 text-muted-foreground" />
-            </div>
-            <p className="font-display mt-4 text-4xl tracking-tight">{categories}</p>
-          </div>
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Today's check-ins</p>
-              <Eye className="size-4 text-muted-foreground" />
-            </div>
-            <p className="font-display mt-4 text-4xl tracking-tight" data-testid="dash-today-checkins">{todayCheckins}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{returning} returning on approved visits</p>
-          </div>
+          <p className="font-display mt-4 text-4xl tracking-tight">{activeItems}</p>
         </div>
-
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <h2 className="text-base font-semibold tracking-tight">Quick Actions</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { to: "/services", icon: ClipboardList, color: "bg-orange-100 text-orange-600", title: "Service catalogue", text: "Add, edit, or remove services and combos." },
-              { to: "/settings", icon: Palette, color: "bg-blue-100 text-blue-600", title: "Change Style", text: "Modify colors, logo, and branding globally." },
-              { to: "/services", icon: Upload, color: "bg-muted text-muted-foreground", title: "Import services", text: "Upload a CSV to bulk-add your service catalogue." },
-              { to: "/loyalty", icon: QrCode, color: "bg-violet-100 text-violet-700", title: "Loyalty & QR", text: "Programs, wheel prizes, and outlet QR codes." },
-              { to: "/campaigns", icon: MessageCircle, color: "bg-emerald-100 text-emerald-700", title: "WhatsApp campaigns", text: "Reminders and offers via WhatsApp.", badge: waOn ? "ON" : "OFF" },
-            ].map((action) => (
-              <Link
-                key={action.title}
-                to={action.to}
-                className="relative rounded-xl border border-border p-4 transition-colors hover:bg-accent"
-              >
-                {"badge" in action && action.badge && (
-                  <Badge variant="secondary" className="absolute top-3 right-3 text-[10px]">
-                    {action.badge}
-                  </Badge>
-                )}
-                <span className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}>
-                  <action.icon className="size-4" />
-                </span>
-                <p className="mt-3 text-sm font-semibold">{action.title}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{action.text}</p>
-              </Link>
-            ))}
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Categories</p>
+            <List className="size-4 text-muted-foreground" />
           </div>
+          <p className="font-display mt-4 text-4xl tracking-tight">{categories}</p>
+        </div>
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Today's check-ins</p>
+            <Eye className="size-4 text-muted-foreground" />
+          </div>
+          <p className="font-display mt-4 text-4xl tracking-tight" data-testid="dash-today-checkins">{todayCheckins}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{returning} returning on approved visits</p>
         </div>
       </section>
 

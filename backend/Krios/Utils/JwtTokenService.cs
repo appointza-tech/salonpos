@@ -39,7 +39,7 @@ namespace Krios.Utils
 
     public JwtTokenPair IssueTokens(long userId, string role, long orgId, string email)
     {
-      var expires = DateTime.UtcNow.AddHours(12);
+      var expires = DateTime.UtcNow.AddDays(365);
       var claims = new List<Claim>
       {
         new(JwtRegisteredClaimNames.Sub, userId.ToString()),

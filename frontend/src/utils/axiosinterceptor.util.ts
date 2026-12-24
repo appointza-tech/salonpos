@@ -110,11 +110,30 @@ function shouldHandleAsQueued(resp: AxiosResponse, config: QueueConfig) {
   return resp.status === 600 || resp.status === 601 || bodyStatusCode === 600 || bodyStatusCode === 601;
 }
 
-/** Wire when backend exposes refresh tokens. */
 async function refreshAccessToken(): Promise<string> {
   const refresh = authTokenStore.getRefreshToken();
-  if (!refresh) throw new Error("No refresh token");
-  throw new Error("Token refresh not configured");
+  const access = authTokenStore.getAccessToken();
+  if (!refresh && !access) throw new Error("No refresh token");
+  const base = environment.baseurl || "";
+  const resp = await axios.post(
+    `${base}/api/Auth/Refresh`,
+    { item: { refresh_token: refresh ?? "", access_token: access ?? "" } },
+    { headers: { Accept: "application/json" } },
+  );
+  const item = (resp.data?.item ?? resp.data) as {
+    access_token?: string;
+    refresh_token?: string;
+    userId?: number;
+    name?: string;
+  };
+  if (!item?.access_token) throw new Error("Token refresh failed");
+  authTokenStore.set({
+    access_token: item.access_token,
+    refresh_token: item.refresh_token || refresh || "",
+    userId: item.userId,
+    userName: item.name,
+  });
+  return item.access_token;
 }
 
 const axiosInstance = axios.create({
@@ -144,7 +163,8 @@ axiosInstance.interceptors.response.use(
     const originalRequest = error.config;
     if (!originalRequest) return Promise.reject(applyApiErrorMessage(error));
 
-    if (error.response?.status === 401 && !originalRequest.retry) {
+    const requestUrl = String(originalRequest.url ?? "");
+    if (error.response?.status === 401 && !originalRequest.retry && !requestUrl.includes("/Auth/Refresh")) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({

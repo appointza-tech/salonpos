@@ -102,7 +102,7 @@ async function loadCollectionFromApi(collection: string, orgId: number, bustCach
 }
 
 /** Loaded on login so the shell and POS can render; other collections load on demand. */
-const CORE_LOAD_KEYS = ["organizations", "locations", "services", "staff"] as const;
+const CORE_LOAD_KEYS = ["organizations", "locations", "services", "staff", "roles", "franchises"] as const;
 
 const COLLECTION_CACHE_TTL_MS = 3 * 60 * 1000;
 const collectionCache = new Map<string, { at: number; rows: Row[] }>();
@@ -294,6 +294,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (rowOrg !== String(orgId)) return false;
         if (ORG_WIDE.has(key) || locationId === "all") return true;
         if (key === "invoices") return invoiceInLocationScope(r, locationId, org.locations);
+        if (key === "customers") {
+          const orgRow = (db["organizations"] ?? []).find((o) => String(o["orgId"]) === String(orgId));
+          const sharing = String(orgRow?.["customerSharing"] ?? "shared").trim().toLowerCase();
+          if (sharing !== "separate" && sharing !== "outlet" && sharing !== "per-outlet") return true;
+        }
         return String(r["locationId"]) === String(locationId);
       });
     }

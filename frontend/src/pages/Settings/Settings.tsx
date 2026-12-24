@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { CalendarClock, CheckCircle2, Gift, ImagePlus, Languages, MapPin, MessageSquare, Palette, PlugZap, Receipt, Scissors, Shield, Sparkles, Trash2, UserPlus } from "lucide-react";
+import { CalendarClock, CheckCircle2, Gift, ImagePlus, Languages, MapPin, MessageSquare, Palette, PlugZap, Receipt, Scissors, Shield, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,6 +38,8 @@ import { useAuth } from "@/auth";
 import { DeleteAccountButton } from "@/pages/Legal/DeleteAccountButton";
 import { ReportSafetyButton } from "@/pages/Legal/ReportSafetyButton";
 import { BillEditor } from "@/pages/Bill/BillEditor";
+import { SALON_THEMES, applySalonTheme, normalizeSalonTheme } from "@/pages/Settings/salon-theme";
+import { normalizeCustomerSharing } from "@/pages/Customers/customer-sharing";
 
 const FIELDS: { name: keyof WhatsAppSettings; label: string; placeholder: string }[] = [
   { name: "displayNumber", label: "WhatsApp business number", placeholder: "+91 90000 00000" },
@@ -62,6 +64,7 @@ type SettingsId =
   | "whatsapp"
   | "messages"
   | "bill"
+  | "customers"
   | "account";
 
 const SETTINGS_NAV: {
@@ -78,7 +81,10 @@ const SETTINGS_NAV: {
   },
   {
     heading: "Billing",
-    items: [{ id: "bill", label: "Bill", icon: Receipt }],
+    items: [
+      { id: "bill", label: "Bill", icon: Receipt },
+      { id: "customers", label: "Customer sharing", icon: Users },
+    ],
   },
   {
     heading: "Loyalty",
@@ -459,6 +465,77 @@ export function Page() {
             </div>
           </div>
         </div>
+        <Separator className="my-6" />
+        <div>
+          <h3 className="text-sm font-semibold">{t("Salon colour theme")}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Applies to every user in this salon. Default matches the Krios marketing colours.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {SALON_THEMES.map((theme) => {
+              const active = normalizeSalonTheme(orgRow?.["theme"]) === theme.id;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  className={`rounded-xl border p-4 text-left ${active ? "border-primary bg-primary/5" : "border-border"}`}
+                  onClick={() => {
+                    if (!orgRow) return toast.error("Organisation not loaded");
+                    void (async () => {
+                      try {
+                        await updateRow("organizations", String(orgRow.id), { ...orgRow, theme: theme.id });
+                        applySalonTheme(theme.id);
+                        toast.success(`Theme set to ${theme.label}`);
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Could not save theme");
+                      }
+                    })();
+                  }}
+                >
+                  <p className="text-sm font-semibold">{theme.label}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{theme.description}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+      ) : null}
+      {section === "customers" ? (
+      <section className="p-4 sm:p-5">
+        <div className="flex items-center gap-2">
+          <Users className="size-5 text-primary" />
+          <h2 className="font-display text-lg">{t("Customer sharing across outlets")}</h2>
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Shared keeps one customer record for a phone across the salon. Separate keeps a profile per outlet.
+        </p>
+        <Separator className="my-4" />
+        <Select
+          value={normalizeCustomerSharing(orgRow?.["customerSharing"])}
+          onValueChange={(v) => {
+            if (!orgRow) return toast.error("Organisation not loaded");
+            void (async () => {
+              try {
+                await updateRow("organizations", String(orgRow.id), {
+                  ...orgRow,
+                  customerSharing: normalizeCustomerSharing(v),
+                });
+                toast.success("Customer sharing saved");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not save customer sharing");
+              }
+            })();
+          }}
+        >
+          <SelectTrigger className="w-full max-w-md">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="shared">Shared across all outlets</SelectItem>
+            <SelectItem value="separate">Separate per outlet</SelectItem>
+          </SelectContent>
+        </Select>
       </section>
       ) : null}
       {section === "bill" ? (

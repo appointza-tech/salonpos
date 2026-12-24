@@ -77,4 +77,10 @@ namespace Krios.Models.Krios
         public string otp { get; set; } = "";
         public string password { get; set; } = "";
     }
+
+    public class AuthRefreshReq
+    {
+        public string refresh_token { get; set; } = "";
+        public string access_token { get; set; } = "";
+    }
 }

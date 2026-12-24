@@ -30,7 +30,6 @@ export const SUBSCRIPTION_PLANS = [
     features: [
       "Everything in Growth",
       "Franchise network console",
-      "White-label app & website",
       "Custom roles & audit history",
       "Priority support",
     ],

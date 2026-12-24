@@ -21,6 +21,7 @@ namespace Krios.Services.Krios
         private readonly QrOfferService qrOfferService;
         private readonly PartnerCouponService partnerCouponService;
         private readonly LoyaltyService loyaltyService;
+        private readonly OrganizationService organizationService;
 
         public CustomerService(
             IDbProvider dbprovider,
@@ -36,7 +37,8 @@ namespace Krios.Services.Krios
             QrOfferRedemptionService qrOfferRedemptionService,
             QrOfferService qrOfferService,
             PartnerCouponService partnerCouponService,
-            LoyaltyService loyaltyService)
+            LoyaltyService loyaltyService,
+            OrganizationService organizationService)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -52,6 +54,7 @@ namespace Krios.Services.Krios
             this.qrOfferService = qrOfferService;
             this.partnerCouponService = partnerCouponService;
             this.loyaltyService = loyaltyService;
+            this.organizationService = organizationService;
         }
 
         public async Task<List<Customer>> Select(CustomerSelectReq req)
@@ -116,19 +119,30 @@ namespace Krios.Services.Krios
             ValidateEmail(entity);
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
-            var existing = await FindByPhone(db, entity.orgId, entity.phone, 0);
+            var separate = await SeparateCustomers(db, entity.orgId);
+            var existing = await FindByPhone(db, entity.orgId, entity.phone, separate ? entity.locationId : 0);
             if (existing != null) return existing;
             await InsertTransaction(db, entity);
             return entity;
         }
 
-        public async Task<List<Customer>> FindAllByPhone(IDb db, long orgId, string? phone)
+        public async Task<List<Customer>> FindAllByPhone(IDb db, long orgId, string? phone, long locationId = 0)
         {
             var digits = PhoneDigits(phone);
             var list = new List<Customer>();
             if (orgId <= 0 || digits.Length < 10) return list;
 
-            const string query = @"
+            var query = locationId > 0
+                ? @"
+                SELECT id
+                FROM customers
+                WHERE ""orgId"" = @orgId
+                  AND ""locationId"" = @locationId
+                  AND RIGHT(regexp_replace(COALESCE(phone, ''), '\D', '', 'g'), 10) = @phone
+                ORDER BY id ASC
+                LIMIT 20;
+            "
+                : @"
                 SELECT id
                 FROM customers
                 WHERE ""orgId"" = @orgId
@@ -139,6 +153,8 @@ namespace Krios.Services.Krios
             var cmd = db.GetCommand(query);
             db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = orgId;
             db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = digits;
+            if (locationId > 0)
+                db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = locationId;
             var ids = new List<long>();
             using (var reader = await db.Execute(cmd))
             {
@@ -157,12 +173,14 @@ namespace Krios.Services.Krios
         private async Task<Customer?> FindByPhone(IDb db, long orgId, string? phone, long locationId = 0)
         {
             var digits = PhoneDigits(phone);
-            var matches = await FindAllByPhone(db, orgId, digits);
+            var separate = await SeparateCustomers(db, orgId);
+            var matches = await FindAllByPhone(db, orgId, digits, separate && locationId > 0 ? locationId : 0);
             if (matches.Count == 0) return null;
             if (locationId > 0)
             {
                 var atOutlet = matches.FirstOrDefault(c => c.locationId == locationId);
                 if (atOutlet != null) return atOutlet;
+                if (separate) return null;
             }
             return matches[0];
         }
@@ -208,6 +226,13 @@ namespace Krios.Services.Krios
             return list;
         }
 
+        public async Task<bool> SeparateCustomers(IDb db, long orgId)
+        {
+            if (orgId <= 0) return false;
+            var orgs = await organizationService.SelectTransaction(db, new OrganizationSelectReq { orgId = orgId });
+            return CustomerSharing.IsSeparate(orgs.FirstOrDefault()?.customerSharing);
+        }
+
         private static string PhoneDigits(string? phone)
         {
             if (string.IsNullOrWhiteSpace(phone)) return "";
@@ -229,7 +254,8 @@ namespace Krios.Services.Krios
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
             await EnsurePhoneLookupIndex(db);
-            var customer = await FindByPhone(db, req.orgId, digits, req.locationId);
+            var separateLookup = await SeparateCustomers(db, req.orgId);
+            var customer = await FindByPhone(db, req.orgId, digits, separateLookup ? req.locationId : req.locationId);
             if (customer == null)
             {
                 res.errorMessage = "Customer not found";
@@ -253,16 +279,20 @@ namespace Krios.Services.Krios
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
             await EnsurePhoneLookupIndex(db);
+            var separatePos = await SeparateCustomers(db, req.orgId);
+            var scopeLocation = separatePos && req.locationId > 0 ? req.locationId : 0;
 
             Customer? customer = null;
             if (req.customerId > 0)
             {
                 var byId = await SelectTransaction(db, new CustomerSelectReq { id = req.customerId, orgId = req.orgId });
                 customer = byId.FirstOrDefault();
+                if (separatePos && customer != null && req.locationId > 0 && customer.locationId != req.locationId)
+                    customer = null;
             }
             if (customer == null && digits.Length >= 3 && digits.Length < 10)
             {
-                res.candidates = await FindByPhonePrefix(db, req.orgId, digits, 0, 8);
+                res.candidates = await FindByPhonePrefix(db, req.orgId, digits, scopeLocation, 8);
                 if (res.candidates.Count == 1)
                     customer = res.candidates[0];
                 else if (res.candidates.Count == 0)
@@ -278,7 +308,7 @@ namespace Krios.Services.Krios
             }
             if (customer == null && digits.Length >= 10)
             {
-                var matches = await FindAllByPhone(db, req.orgId, digits);
+                var matches = await FindAllByPhone(db, req.orgId, digits, scopeLocation);
                 customer = matches.FirstOrDefault();
             }
             if (customer == null)

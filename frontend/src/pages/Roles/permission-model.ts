@@ -32,7 +32,6 @@ export const PERMISSION_SCREENS = [
   { to: "/book", label: "Public booking site", icon: "Globe", group: "Growth" },
   { to: "/campaigns", label: "Campaigns", icon: "Megaphone", group: "CRM" },
   { to: "/franchises", label: "Outlets", icon: "Store", group: "Network" },
-  { to: "/brand-apps", label: "White-Label Apps", icon: "Smartphone", group: "Network" },
   { to: "/users", label: "Users", icon: "ShieldCheck", group: "Network" },
   { to: "/roles", label: "Roles & permissions", icon: "Lock", group: "Network" },
   { to: "/subscription", label: "Subscription", icon: "CreditCard", group: "Network" },

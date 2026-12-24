@@ -83,6 +83,18 @@ export function normalizeWorkspaceRole(raw: unknown): WorkspaceRole {
   return "STAFF";
 }
 
-export function workspaceHomePath(role: string | undefined): "/platform" | "/dashboard" {
-  return normalizeWorkspaceRole(role) === "SUPER_ADMIN" ? "/platform" : "/dashboard";
+export function firstPermittedPath(viewPaths: string | undefined): string {
+  const raw = String(viewPaths ?? "").trim();
+  if (!raw || raw.toLowerCase() === "all") return "/dashboard";
+  const paths = [...new Set(raw.split(",").map((p) => p.trim()).filter(Boolean))];
+  if (paths.includes("/dashboard")) return "/dashboard";
+  return paths[0] || "/dashboard";
+}
+
+export function workspaceHomePath(
+  role: string | undefined,
+  viewPaths?: string,
+): string {
+  if (normalizeWorkspaceRole(role) === "SUPER_ADMIN") return "/platform";
+  return firstPermittedPath(viewPaths);
 }

@@ -11,7 +11,7 @@ const description =
 export const Route = createFileRoute("/")({
   beforeLoad: () => {
     const user = getStoredSession();
-    if (user) throw redirect({ to: workspaceHomePath(user.role) });
+    if (user) throw redirect({ to: workspaceHomePath(user.role, user.viewPaths) as "/dashboard" });
     if (readCustomerSession()) throw redirect({ to: "/nearby" });
     // Android/iOS shell skips marketing Home → login
     if (Capacitor.isNativePlatform()) throw redirect({ to: "/login" });

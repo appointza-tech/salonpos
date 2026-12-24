@@ -53,6 +53,13 @@ namespace Krios.Controllers.Krios
             return Ok(result);
         }
 
+        [HttpPost("Refresh")]
+        public async Task<ActionResult<ActionRes<UserLoginRes>>> Refresh(ActionReq<AuthRefreshReq> req)
+        {
+            var result = new ActionRes<UserLoginRes> { item = await authService.Refresh(req.item ?? new AuthRefreshReq()) };
+            return Ok(result);
+        }
+
         [HttpPost("ChangePassword")]
         public async Task<ActionResult<ActionRes<UserLoginRes>>> ChangePassword(ActionReq<UserChangePasswordReq> req)
         {

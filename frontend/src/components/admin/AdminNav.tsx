@@ -23,7 +23,6 @@ import {
   Scissors,
   Settings,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Star,
   Store,
@@ -428,16 +427,6 @@ export function AdminNav({ allowed, onNavigate }: { allowed: Allowed; onNavigate
                   label={t("Outlets")}
                   icon={<Store className="size-4 shrink-0" />}
                   active={isActive("/franchises")}
-                />,
-              )
-            : null}
-          {canSee(allowed, "/brand-apps")
-            ? wrap(
-                <NavItem
-                  to="/brand-apps"
-                  label={t("White-Label Apps")}
-                  icon={<Smartphone className="size-4 shrink-0" />}
-                  active={isActive("/brand-apps")}
                 />,
               )
             : null}

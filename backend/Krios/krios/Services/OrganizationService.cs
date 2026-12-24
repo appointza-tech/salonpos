@@ -16,6 +16,7 @@ namespace Krios.Services.Krios
         private readonly LocationService locationService;
         private static bool logoColumnReady;
         private static bool planColumnReady;
+        private static bool themeColumnReady;
 
         public OrganizationService(
             IDbProvider dbprovider,
@@ -39,6 +40,7 @@ namespace Krios.Services.Krios
             await db.Connect();
             await EnsureLogoColumn(db);
             await EnsurePlanColumn(db);
+            await EnsureThemeColumns(db);
             return await SelectTransaction(db, req);
         }
 
@@ -46,6 +48,7 @@ namespace Krios.Services.Krios
         {
             await EnsureLogoColumn(db);
             await EnsurePlanColumn(db);
+            await EnsureThemeColumns(db);
             const string query = @"
                 SELECT
                     id, ""orgId"", ""locationId"", name, slug, domain, website,
@@ -55,7 +58,8 @@ namespace Krios.Services.Krios
                     status, plan, createdby, createdon, updatedby, updatedon,
                     ""earnUnitRupees"", ""pointsPerUnit"", ""loyaltyMinSpend"",
                     ""rewardWheelWeights"", ""rewardScratchWeights"", ""rewardCustomerTierWeights"",
-                    ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings""
+                    ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings"",
+                    theme, ""customerSharing""
                 FROM organizations
             ";
 
@@ -102,6 +106,7 @@ namespace Krios.Services.Krios
         {
             await EnsureLogoColumn(db);
             await EnsurePlanColumn(db);
+            await EnsureThemeColumns(db);
             const string query = @"
                 INSERT INTO organizations (
                     ""orgId"", ""locationId"", name, slug, domain, website,
@@ -111,7 +116,8 @@ namespace Krios.Services.Krios
                     status, plan, createdby, createdon, updatedby, updatedon,
                     ""earnUnitRupees"", ""pointsPerUnit"", ""loyaltyMinSpend"",
                     ""rewardWheelWeights"", ""rewardScratchWeights"", ""rewardCustomerTierWeights"",
-                    ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings""
+                    ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings"",
+                    theme, ""customerSharing""
                 )
                 VALUES (
                     @orgId, @locationId, @name, @slug, @domain, @website,
@@ -121,7 +127,8 @@ namespace Krios.Services.Krios
                     @status, @plan, @createdby, @createdon, @updatedby, @updatedon,
                     @earnUnitRupees, @pointsPerUnit, @loyaltyMinSpend,
                     @rewardWheelWeights, @rewardScratchWeights, @rewardCustomerTierWeights,
-                    @publicBookingShowPrizeWheel, @publicBookingShowScratchCard, @walkInRewardMode, @bookingRules, @referralRules, @growthClaimPool, @billSettings
+                    @publicBookingShowPrizeWheel, @publicBookingShowScratchCard, @walkInRewardMode, @bookingRules, @referralRules, @growthClaimPool, @billSettings,
+                    @theme, @customerSharing
                 )
                 RETURNING id;
             ";
@@ -183,6 +190,7 @@ namespace Krios.Services.Krios
         {
             await EnsureLogoColumn(db);
             await EnsurePlanColumn(db);
+            await EnsureThemeColumns(db);
             var requestedLogo = (org.logo ?? "").Trim();
             var storedLogo = await assetService.StoreImageId(db, org.orgId > 0 ? org.orgId : org.id, org.logo, "logo");
             // Bill-settings saves can re-post a bad/oversized data URL; keep the DB logo instead of clearing it.
@@ -232,7 +240,9 @@ namespace Krios.Services.Krios
                     ""bookingRules"" = @bookingRules,
                     ""referralRules"" = @referralRules,
                     ""growthClaimPool"" = @growthClaimPool,
-                    ""billSettings"" = @billSettings
+                    ""billSettings"" = @billSettings,
+                    theme = @theme,
+                    ""customerSharing"" = @customerSharing
                 WHERE id = @id
             ";
 
@@ -311,6 +321,8 @@ namespace Krios.Services.Krios
                 referralRules = ReadString(reader, "referralRules"),
                 growthClaimPool = ReadString(reader, "growthClaimPool"),
                 billSettings = ReadString(reader, "billSettings"),
+                theme = ReadString(reader, "theme"),
+                customerSharing = CustomerSharing.Normalize(ReadString(reader, "customerSharing")),
             };
         }
 
@@ -356,6 +368,8 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "referralRules", DbTypes.Types.String).Value = org.referralRules ?? "";
             db.AddParameter(cmd, "growthClaimPool", DbTypes.Types.String).Value = org.growthClaimPool ?? "";
             db.AddParameter(cmd, "billSettings", DbTypes.Types.String).Value = org.billSettings ?? "";
+            db.AddParameter(cmd, "theme", DbTypes.Types.String).Value = org.theme ?? "";
+            db.AddParameter(cmd, "customerSharing", DbTypes.Types.String).Value = CustomerSharing.Normalize(org.customerSharing);
         }
 
         private static async Task EnsureLogoColumn(IDb db)
@@ -368,6 +382,16 @@ namespace Krios.Services.Krios
             var walkIn = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""walkInRewardMode"" text DEFAULT '';");
             await db.ExecuteNonQuery(walkIn);
             logoColumnReady = true;
+        }
+
+        private static async Task EnsureThemeColumns(IDb db)
+        {
+            if (themeColumnReady) return;
+            var theme = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS theme TEXT DEFAULT '';");
+            await db.ExecuteNonQuery(theme);
+            var sharing = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""customerSharing"" TEXT DEFAULT 'shared';");
+            await db.ExecuteNonQuery(sharing);
+            themeColumnReady = true;
         }
 
         private static async Task EnsurePlanColumn(IDb db)

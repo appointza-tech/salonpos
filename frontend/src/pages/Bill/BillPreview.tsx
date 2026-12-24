@@ -4,6 +4,7 @@ import {
   gstExclusive,
   gstInclusive,
   money2,
+  outletChargesGst,
   outletPricesIncludeGst,
   type BillPreviewLine,
   type BillSettings,
@@ -43,16 +44,17 @@ export function BillPreview({
   const items = lines?.length ? lines : sampleBillLines(settings.defaultGstRate);
   const subtotal = items.reduce((s, l) => s + l.amount, 0);
   const qty = items.reduce((s, l) => s + l.qty, 0);
-  const gstRate = items[0]?.gstRate ?? settings.defaultGstRate;
+  const chargesGst = outletChargesGst(settings);
+  const gstRate = chargesGst ? items[0]?.gstRate || settings.defaultGstRate || 5 : 0;
   const includeGst = outletPricesIncludeGst(settings);
   // Exclude: tax on subtotal. Include: prices already tax-in; extract GST from subtotal.
   const gst = includeGst ? gstInclusive(subtotal, gstRate) : gstExclusive(subtotal, gstRate);
-  const total = includeGst ? subtotal : gst.total;
+  const total = includeGst || !chargesGst ? subtotal : gst.total;
   const gstLabel = includeGst ? `GST (${gstRate}% included)` : `GST (${gstRate}% on subtotal)`;
   const paid = cashReceived ?? total;
   const balance = Math.max(0, total - paid);
   const name = settings.legalName.trim();
-  const cityLine = [settings.city, settings.pincode].filter(Boolean).join("-");
+  const cityLine = [settings.city, settings.state, settings.pincode].filter(Boolean).join("-");
 
   return (
     <div className="bill-preview mx-auto w-full max-w-[22rem] bg-white px-4 py-5 text-black shadow-sm print:max-w-none print:shadow-none">
@@ -75,6 +77,7 @@ export function BillPreview({
             {settings.address ? <p className="mt-1 text-xs font-semibold">{settings.address}</p> : null}
             {settings.landmark ? <p className="text-xs">{settings.landmark}</p> : null}
             {settings.phone ? <p className="text-xs">Ph: {settings.phone}</p> : null}
+            {settings.email ? <p className="text-xs">{settings.email}</p> : null}
             {name ? (
               <p className="mt-2 text-sm font-semibold leading-tight tracking-wide uppercase">{name}</p>
             ) : null}
@@ -93,6 +96,7 @@ export function BillPreview({
             {settings.address ? <p className="mt-2 text-xs font-semibold">{settings.address}</p> : null}
             {settings.landmark ? <p className="text-xs">{settings.landmark}</p> : null}
             {settings.phone ? <p className="text-xs">Ph: {settings.phone}</p> : null}
+            {settings.email ? <p className="text-xs">{settings.email}</p> : null}
           </>
         )}
         {settings.gstin || cityLine ? (
@@ -117,7 +121,7 @@ export function BillPreview({
             <th className="py-1 pr-1">PARTICULARS</th>
             <th className="py-1 text-right">RATE</th>
             <th className="py-1 text-right">QTY</th>
-            <th className="py-1 text-right">GST</th>
+            {chargesGst ? <th className="py-1 text-right">GST</th> : null}
             <th className="py-1 text-right">AMT</th>
           </tr>
         </thead>
@@ -127,7 +131,7 @@ export function BillPreview({
               <td className="py-1 pr-1 uppercase">{line.name}</td>
               <td className="py-1 text-right tabular-nums">{money2(line.amount / Math.max(1, line.qty))}</td>
               <td className="py-1 text-right tabular-nums">{line.qty}</td>
-              <td className="py-1 text-right tabular-nums">{gstRate}</td>
+              {chargesGst ? <td className="py-1 text-right tabular-nums">{gstRate}</td> : null}
               <td className="py-1 text-right tabular-nums">{money2(line.amount)}</td>
             </tr>
           ))}
@@ -139,7 +143,7 @@ export function BillPreview({
           <span>Subtotal</span>
           <span className="tabular-nums">{money2(subtotal)}</span>
         </div>
-        {gstRate > 0 ? (
+        {chargesGst && gstRate > 0 ? (
           <div className="flex justify-between">
             <span>{gstLabel}</span>
             <span className="tabular-nums">{money2(gst.tax)}</span>
@@ -156,7 +160,7 @@ export function BillPreview({
       </p>
       <p className="mt-1 text-xs">Tot Qty: {qty}</p>
 
-      {settings.showGstSplit ? (
+      {chargesGst && settings.showGstSplit ? (
         <table className="mt-2 w-full border-collapse text-[11px]">
           <thead>
             <tr className="border-y border-black font-bold">
