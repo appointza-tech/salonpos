@@ -11,6 +11,7 @@ import type { AuthIdentifyRes } from "@/model/auth";
 import { useCustomerSession } from "@/pages/Login/customer-session";
 import { normalizePhone } from "@/pages/Login/phone";
 import { authService } from "@/services/auth.service";
+import { workspaceHomePath } from "@/session";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { apiErrorMessage } from "@/utils/api-error";
 import { cleanEmail, cleanIdentifier, cleanOtp, cleanPassword } from "@/utils/credentials";
@@ -78,7 +79,7 @@ export function ForgotPasswordPage() {
       language: res.language,
     });
     toast.success(`Password updated. Signed in as ${res.name}`);
-    navigate({ to: apiRole === "SUPER_ADMIN" ? "/platform" : "/dashboard" });
+    navigate({ to: (apiRole === "SUPER_ADMIN" ? "/platform" : workspaceHomePath(apiRole, res.viewPaths)) as "/dashboard" });
   }
 
   async function submitNewPassword(e: React.FormEvent) {

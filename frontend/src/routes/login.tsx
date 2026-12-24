@@ -9,7 +9,7 @@ const description = "Sign in to your salon workspace or book as a customer.";
 export const Route = createFileRoute("/login")({
   beforeLoad: () => {
     const user = getStoredSession();
-    if (user) throw redirect({ to: workspaceHomePath(user.role) });
+    if (user) throw redirect({ to: workspaceHomePath(user.role, user.viewPaths) as "/dashboard" });
     if (readCustomerSession()) throw redirect({ to: "/nearby" });
   },
   head: () => ({

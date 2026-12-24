@@ -17,9 +17,9 @@ const JSON_LD = {
       url: "https://kriosapp.com/",
       logo: "https://kriosapp.com/krios-logo.png",
       sameAs: [
-        "https://www.instagram.com/kriosapp",
-        "https://www.facebook.com/kriosapp",
-        "https://www.youtube.com/@kriosapp",
+        "https://www.instagram.com/kriosapp/",
+        "https://www.facebook.com/profile.php?id=61595146757066",
+        "https://www.youtube.com/@KriosApp-crm",
       ],
     },
     {
@@ -114,17 +114,17 @@ const JSON_LD = {
 const SOCIAL = [
   {
     name: "Instagram",
-    href: "https://www.instagram.com/kriosapp",
+    href: "https://www.instagram.com/kriosapp/",
     path: "M7 2h10a5 5 0 015 5v10a5 5 0 01-5 5H7a5 5 0 01-5-5V7a5 5 0 015-5zm5 5a5 5 0 100 10 5 5 0 000-10zm6.5-.9a1.2 1.2 0 11-2.4 0 1.2 1.2 0 012.4 0z",
   },
   {
     name: "Facebook",
-    href: "https://www.facebook.com/kriosapp",
+    href: "https://www.facebook.com/profile.php?id=61595146757066",
     path: "M14 9h3V6h-3c-2.2 0-4 1.8-4 4v2H8v3h2v7h3v-7h2.6L16 12h-3V10c0-.6.4-1 1-1z",
   },
   {
     name: "YouTube",
-    href: "https://www.youtube.com/@kriosapp",
+    href: "https://www.youtube.com/@KriosApp-crm",
     path: "M23 12s0-3.2-.4-4.7c-.2-.8-.9-1.5-1.7-1.7C19.2 5 12 5 12 5s-7.2 0-8.9.6c-.8.2-1.5.9-1.7 1.7C1 8.8 1 12 1 12s0 3.2.4 4.7c.2.8.9 1.5 1.7 1.7C4.8 19 12 19 12 19s7.2 0 8.9-.6c.8-.2 1.5-.9 1.7-1.7.4-1.5.4-4.7.4-4.7zM10 15.5v-7l6 3.5-6 3.5z",
   },
 ];

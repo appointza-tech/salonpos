@@ -73,7 +73,7 @@ public class ScreenAccessTests
         var profile = new AccessProfile { View = paths, Edit = paths, LocationId = 8, RoleCode = "STAFF" };
 
         Assert.False(ScreenAccess.Allows(profile, "User", "Select"));
-        Assert.False(ScreenAccess.Allows(profile, "Role", "Select"));
+        Assert.True(ScreenAccess.Allows(profile, "Role", "Select"));
         Assert.False(ScreenAccess.Allows(profile, "Role", "Save"));
         Assert.False(ScreenAccess.Allows(profile, "Payroll", "Select"));
         Assert.False(ScreenAccess.Allows(profile, "Organization", "Save"));

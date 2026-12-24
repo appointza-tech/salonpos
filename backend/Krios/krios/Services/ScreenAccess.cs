@@ -136,6 +136,9 @@ namespace Krios.Services.Krios
             var read = IsReadAction(action);
             if (read && ShellReadControllers.Contains(controller) && IsReadAction(action))
                 return true;
+            // Any signed-in member may read role rows so the workspace can refresh permissions.
+            if (read && string.Equals(controller, "Role", StringComparison.OrdinalIgnoreCase))
+                return true;
             if (!ReadScreens.TryGetValue(controller, out var screens))
                 return false;
             var granted = Split(read ? profile.View : profile.Edit);
@@ -194,6 +197,17 @@ namespace Krios.Services.Krios
             var code = NormalizeCode(stored);
             var (viewFallback, editFallback) = Fallback(code, stored);
             return (viewFallback, editFallback, stored.Equals("Receptionist", StringComparison.OrdinalIgnoreCase) ? "Receptionist" : "", code);
+        }
+
+        public static string FirstAllowedPath(string? view)
+        {
+            var raw = (view ?? "").Trim();
+            if (raw.Equals("all", StringComparison.OrdinalIgnoreCase) || raw.Length == 0)
+                return "/dashboard";
+            var paths = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (paths.Any(p => p == "/dashboard"))
+                return "/dashboard";
+            return paths.Length > 0 ? paths[0] : "/dashboard";
         }
 
         public static bool IsSuperAdminRole(string? role)

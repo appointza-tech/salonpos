@@ -16,6 +16,7 @@ import { OrgLocationSwitcher } from "@/components/OrgLocationSwitcher";
 import { ViewToggle } from "@/list-view";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useT } from "@/i18n/LanguageContext";
+import { applySalonTheme } from "@/pages/Settings/salon-theme";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -25,8 +26,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { allowedNav, canViewHere } = usePermissions();
   const navigate = useNavigate();
   const t = useT();
-  const { reloadCollections } = useData();
+  const { reloadCollections, allRows } = useData();
   const orgReady = Number(org.orgId) > 0;
+  const orgRow = (allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(org.orgId));
+
+  useEffect(() => {
+    applySalonTheme(orgRow?.["theme"] || "krios-plum");
+  }, [orgRow]);
 
   useEffect(() => {
     if (!user) {
@@ -49,6 +55,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const allowed = user?.role === "SUPER_ADMIN" ? "all" : allowedNav;
   const breadcrumb = adminBreadcrumbLabel(pathname);
+
+  useEffect(() => {
+    if (!user || user.role === "SUPER_ADMIN" || canViewHere) return;
+    const home = firstAllowedPath(allowedNav);
+    if (home && home !== pathname) navigate({ to: home as "/dashboard" });
+  }, [user, canViewHere, allowedNav, pathname, navigate]);
 
   useLayoutEffect(() => {
     const titles: Record<string, string> = {

@@ -49,6 +49,8 @@ import {
   readBillSettingsForOutlet,
   resolveBillSettingsOutletId,
 } from "@/pages/Settings/bill-settings";
+import { withOutletContactFallback } from "@/pages/Settings/bill-contact";
+import { customerSharingOf } from "@/pages/Customers/customer-sharing";
 import {
   beginPrintJob,
   cancelPrintJob,
@@ -180,7 +182,11 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
   );
   const billSettings = useMemo(() => {
     const base = readBillSettingsForOutlet(orgRow, org.orgId, posBillOutletId);
-    return mergeFranchiseGstin(base, allRows["franchises"], posBillOutletId);
+    return withOutletContactFallback(mergeFranchiseGstin(base, allRows["franchises"], posBillOutletId), {
+      franchises: allRows["franchises"],
+      locations: allRows["locations"],
+      locationId: posBillOutletId,
+    });
   }, [orgRow, org.orgId, posBillOutletId, allRows]);
   const outletGstRate = effectiveOutletGstRate(billSettings);
   const pricesIncludeGst = outletPricesIncludeGst(billSettings);
@@ -282,7 +288,14 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLookupStatus("loading");
-      const localHits = customersByPhonePrefix(allRows["customers"] ?? [], digits, oid, 8);
+      const localHits = customersByPhonePrefix(
+        allRows["customers"] ?? [],
+        digits,
+        oid,
+        8,
+        locationId === "all" ? undefined : locationId,
+        customerSharingOf(orgRow),
+      );
       void customerService
         .lookupAtPos({
           orgId: oid,
@@ -685,7 +698,14 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     const name = newCustomerName.trim();
     if (!name) return void toast.error("Enter customer name");
 
-    const existing = findCustomerByPhoneInOrg(allRows["customers"] ?? [], phone, org.orgId);
+    const existing = findCustomerByPhoneInOrg(
+      allRows["customers"] ?? [],
+      phone,
+      org.orgId,
+      locationId === "all" ? undefined : locationId,
+      undefined,
+      customerSharingOf(orgRow),
+    );
     if (existing) {
       setCustomer(existing);
       setPhone(String(existing["phone"] ?? phone));

@@ -25,9 +25,9 @@
 ## 2. Customer rules (critical)
 
 ### Identity
-- A **customer profile = organisation + outlet + phone** (at service time).
-- **Same phone at two outlets = two separate profiles** (separate points, wallet, visits).
-- Phone uniqueness is **per outlet**, not per organisation.
+- Default **Customer sharing** is **Shared across all outlets**: one phone is one customer for the organisation.
+- When Settings → Customer sharing is **Separate per outlet**, a customer profile = organisation + outlet + phone, and the same phone at two outlets is two profiles.
+- Phone uniqueness follows that setting: org-wide when shared, per outlet when separate.
 - Fields: `orgId`, `locationId`, `outlet` (display name), `phone`, `name`, tier, points, wallet, etc.
 
 ### Lookup
@@ -250,9 +250,9 @@ Default visit/spend thresholds live in org reward JSON (`rewardCustomerTier` wei
 `POST /api/Coupon/Save` writes integer columns as integers and blank happy-hour times as SQL NULL. A blank time string is not a valid `TIME` value.
 
 ### GST on POS lines (§3)
-- Each bill line carries `gstRate` sent to `Invoice/Quote`.
-- **Per service/product:** use `services.gstRate` / inventory rate when **> 0**.
-- **Otherwise:** use org **bill settings** `defaultGstRate` from Settings (`/settings` bill tab). **0% on the item is not “no GST”** — it means “fall back to salon default” unless the salon intentionally set 0% default.
+- GST is calculated and printed **only when the outlet GSTIN is non-empty**.
+- With a GSTIN, the salon rate is **5%** and **prices include GST**. The bill shows GST %, GST amount, CGST/SGST, and GSTIN.
+- Without a GSTIN, GST is 0 and GST lines are omitted from the bill.
 
 ---
 

@@ -19,7 +19,7 @@ const module: ModuleDef = {
   key: "franchises",
   title: "Outlets",
   subtitle:
-    "Outlet network, street address, ownership, GSTIN, GST % and royalty. When GST % is set, choose whether service prices include or exclude GST — POS bills follow that.",
+    "Outlet network, street address, ownership, GSTIN and royalty. GST is charged only when GSTIN is set: 5% included in the price.",
   idPrefix: "FR-",
   fields: [
     { name: "name", label: "Outlet name", table: true },
@@ -31,7 +31,7 @@ const module: ModuleDef = {
     { name: "owner", label: "Owner / manager", table: true },
     { name: "phone", label: "Phone" },
     { name: "gstin", label: "GSTIN", table: true },
-    { name: "gstRate", label: "GST %", type: "select", options: ["0", "5", "12", "18", "28"], table: true },
+    { name: "gstRate", label: "GST %", type: "select", options: ["0", "5"], table: true },
     {
       name: "pricesIncludeGst",
       label: "Service prices",
@@ -158,7 +158,7 @@ export function Page() {
         locationId: 0,
         type: "Company Owned",
         status: "Active",
-        gstRate: row["gstRate"] ?? 5,
+        gstRate: 0,
         pricesIncludeGst: 0,
         goLive: today(),
       })}
@@ -167,11 +167,12 @@ export function Page() {
         pricesIncludeGst: asIncludeFlag(row["pricesIncludeGst"]),
       })}
       prepareSave={(row) => {
-        const gstRate = gstRateOf(row);
+        const gstin = String(row["gstin"] ?? "").trim();
         return {
           ...row,
-          gstRate,
-          pricesIncludeGst: gstRate > 0 && asIncludeFlag(row["pricesIncludeGst"]) === "1" ? 1 : 0,
+          gstin,
+          gstRate: gstin ? 5 : 0,
+          pricesIncludeGst: gstin ? 1 : 0,
         };
       }}
       onSaved={() => {

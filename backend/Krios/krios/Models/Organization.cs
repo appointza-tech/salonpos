@@ -41,6 +41,10 @@ namespace Krios.Models.Krios
         public string referralRules { get; set; } = "";
         public string growthClaimPool { get; set; } = "";
         public string billSettings { get; set; } = "";
+        /// <summary>Salon colour theme: krios-plum (default) or royal-blue.</summary>
+        public string theme { get; set; } = "";
+        /// <summary>shared (default) or separate — customer profiles across outlets.</summary>
+        public string customerSharing { get; set; } = "shared";
     }
 
     public class OrganizationSelectReq

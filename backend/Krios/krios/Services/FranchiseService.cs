@@ -103,6 +103,7 @@ namespace Krios.Services.Krios
             var today = DateTime.UtcNow.Date;
             var actor = requeststate.usercontext.id > 0 ? requeststate.usercontext.id.ToString() : "system";
             entity.status = string.IsNullOrWhiteSpace(entity.status) ? "Active" : entity.status;
+            ApplyOutletGst(entity);
             if (entity.createdon == null) entity.createdon = today;
             if (entity.updatedon == null) entity.updatedon = today;
             if (string.IsNullOrWhiteSpace(entity.createdby)) entity.createdby = actor;
@@ -157,6 +158,7 @@ namespace Krios.Services.Krios
             ";
 
             
+            ApplyOutletGst(entity);
             entity.updatedon = DateTime.UtcNow.Date;
             entity.updatedby = requeststate.usercontext.id > 0 ? requeststate.usercontext.id.ToString() : entity.updatedby;
             var cmd = db.GetCommand(query);
@@ -242,6 +244,14 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = entity.updatedby ?? "";
             db.AddParameter(cmd, "updatedon", DbTypes.Types.Date).Value = entity.updatedon ?? DateTime.UtcNow.Date;
+        }
+
+        private static void ApplyOutletGst(Franchise entity)
+        {
+            var resolved = OutletGstRules.Resolve(entity.gstin, entity.gstRate, entity.pricesIncludeGst);
+            entity.gstin = resolved.gstin;
+            entity.gstRate = resolved.gstRate;
+            entity.pricesIncludeGst = resolved.pricesIncludeGst;
         }
 
         private async Task EnsureOutletLocations(IDb db, long orgId)

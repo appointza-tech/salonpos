@@ -39,6 +39,8 @@ export class OrganizationRes {
   referralRules: string = "";
   growthClaimPool: string = "";
   billSettings: string = "";
+  theme: string = "";
+  customerSharing: string = "shared";
 }
 
 export class CreateOrganizationReq {
@@ -74,6 +76,8 @@ export class CreateOrganizationReq {
   referralRules: string = "";
   growthClaimPool: string = "";
   billSettings: string = "";
+  theme: string = "";
+  customerSharing: string = "shared";
 }
 
 export class CreateOrganizationRes extends OrganizationRes {}
@@ -112,6 +116,8 @@ export class UpdateOrganizationReq {
   referralRules: string = "";
   growthClaimPool: string = "";
   billSettings: string = "";
+  theme: string = "";
+  customerSharing: string = "shared";
 }
 
 export class UpdateOrganizationRes extends OrganizationRes {}

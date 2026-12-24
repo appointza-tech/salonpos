@@ -137,7 +137,7 @@ const FEATURES = [
 const PLANS = [
   { name: "Starter", price: "₹999", cycle: "per month", staff: "5 staff", customers: "1,000 customers", outlets: "1 outlet", features: ["QR codes", "Appointments", "Basic reports"] },
   { name: "Growth", price: "₹2,499", cycle: "per month", staff: "20 staff", customers: "10,000 customers", outlets: "3 outlets", features: ["Everything in Starter", "Loyalty & rewards", "WhatsApp ordering", "Campaigns"] },
-  { name: "Enterprise", price: "₹5,999", cycle: "per month", staff: "Unlimited staff", customers: "Unlimited customers", outlets: "Unlimited outlets", features: ["Everything in Growth", "White-label app", "Franchise console", "Priority support"] },
+  { name: "Enterprise", price: "₹5,999", cycle: "per month", staff: "Unlimited staff", customers: "Unlimited customers", outlets: "Unlimited outlets", features: ["Everything in Growth", "Franchise console", "Priority support"] },
 ];
 
 function Field({

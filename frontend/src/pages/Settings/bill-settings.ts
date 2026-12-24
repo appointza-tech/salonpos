@@ -14,6 +14,7 @@ export type BillSettings = {
   address: string;
   landmark: string;
   city: string;
+  state: string;
   pincode: string;
   phone: string;
   email: string;
@@ -99,14 +100,13 @@ export function outletChargesGst(settings: BillSettings) {
 
 /** GST % for the outlet (from Outlets / franchises, after merge). */
 export function effectiveOutletGstRate(settings: BillSettings) {
-  const n = Number(settings.defaultGstRate);
-  if (!Number.isFinite(n) || n < 0) return 5;
-  return n;
+  if (!outletChargesGst(settings)) return 0;
+  return 5;
 }
 
 /** True when outlet GST% > 0 and Outlets mark prices as tax-inclusive. */
 export function outletPricesIncludeGst(settings: BillSettings) {
-  return effectiveOutletGstRate(settings) > 0 && Boolean(settings.pricesIncludeGst);
+  return outletChargesGst(settings) && effectiveOutletGstRate(settings) > 0 && Boolean(settings.pricesIncludeGst);
 }
 
 /** Short label for service/POS price fields from outlet GST mode. */
@@ -145,10 +145,8 @@ export function franchiseGst(
   const gstin = String(fr?.["gstin"] ?? "")
     .trim()
     .toUpperCase();
-  const raw = Number(fr?.["gstRate"]);
-  const allowed = GST_RATES.map(Number);
-  const gstRate = Number.isFinite(raw) && allowed.includes(raw) ? raw : 5;
-  return { gstin, gstRate, pricesIncludeGst: franchisePricesIncludeGst(fr, gstRate) };
+  if (!gstin) return { gstin: "", gstRate: 0, pricesIncludeGst: false };
+  return { gstin, gstRate: 5, pricesIncludeGst: true };
 }
 
 export function resolveBillSettingsOutletId(
@@ -194,6 +192,7 @@ export function defaultBillSettings(): BillSettings {
     address: "",
     landmark: "",
     city: "",
+    state: "",
     pincode: "",
     phone: "",
     email: "",
@@ -294,6 +293,7 @@ export function normalizeBillSettings(next: Partial<BillSettings> | null | undef
     address: String(next?.address ?? "").trim(),
     landmark: String(next?.landmark ?? "").trim(),
     city: String(next?.city ?? "").trim(),
+    state: String(next?.state ?? "").trim(),
     pincode: String(next?.pincode ?? "").trim(),
     phone: String(next?.phone ?? "").trim(),
     email: String(next?.email ?? "").trim(),

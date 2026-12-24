@@ -27,6 +27,7 @@ namespace Krios.Services.Krios
         private readonly CouponService couponService;
         private readonly InventoryService inventoryService;
         private readonly InventoryStockService inventoryStockService;
+        private readonly FranchiseService franchiseService;
         private static bool invoiceDiscountColumnsReady;
         private static bool invoiceClientRequestColumnReady;
 
@@ -51,7 +52,8 @@ namespace Krios.Services.Krios
             ScratchPrizeService scratchPrizeService,
             CouponService couponService,
             InventoryService inventoryService,
-            InventoryStockService inventoryStockService)
+            InventoryStockService inventoryStockService,
+            FranchiseService franchiseService)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -74,6 +76,7 @@ namespace Krios.Services.Krios
             this.couponService = couponService;
             this.inventoryService = inventoryService;
             this.inventoryStockService = inventoryStockService;
+            this.franchiseService = franchiseService;
         }
 
         public async Task<List<Invoice>> Select(InvoiceSelectReq req)
@@ -320,7 +323,7 @@ namespace Krios.Services.Krios
                     couponDiscount = quote.couponDiscount,
                     rewardDiscount = quote.rewardDiscount,
                     pointsValue = quote.loyaltyValue,
-                    gstRate = req.lines.FirstOrDefault()?.gstRate ?? 18,
+                    gstRate = req.lines.FirstOrDefault()?.gstRate ?? req.defaultGstRate,
                     tax = quote.tax,
                     total = quote.total,
                     payment = req.payment,
@@ -356,7 +359,8 @@ namespace Krios.Services.Krios
 
                 if (quote.pointsRedeemApplied > 0)
                 {
-                    var orgProfiles = await customerService.FindAllByPhone(db, req.orgId, customer.phone);
+                    var separateRedeem = await customerService.SeparateCustomers(db, req.orgId);
+                    var orgProfiles = await customerService.FindAllByPhone(db, req.orgId, customer.phone, separateRedeem ? (req.locationId > 0 ? req.locationId : customer.locationId) : 0);
                     if (orgProfiles.Count == 0) orgProfiles.Add(customer);
                     long remaining = quote.pointsRedeemApplied;
                     foreach (var profile in orgProfiles.OrderByDescending(c => c.points))
@@ -520,12 +524,14 @@ namespace Krios.Services.Krios
                 res.errorMessage = "Customer not found";
                 return res;
             }
-            var orgProfiles = await customerService.FindAllByPhone(db, req.orgId, customer.phone);
+            var separateCustomers = await customerService.SeparateCustomers(db, req.orgId);
+            var orgProfiles = await customerService.FindAllByPhone(db, req.orgId, customer.phone, separateCustomers ? (req.locationId > 0 ? req.locationId : customer.locationId) : 0);
             if (orgProfiles.Count == 0) orgProfiles.Add(customer);
             res.customerPoints = orgProfiles.Sum(c => c.points);
 
             var orgRows = await organizationService.SelectTransaction(db, new OrganizationSelectReq { orgId = req.orgId });
             var org = orgRows.FirstOrDefault();
+            await ApplyOutletGstRules(db, req);
             var loyaltyPrograms = await loyaltyService.SelectTransaction(db, new LoyaltySelectReq { orgId = req.orgId });
             var rule = ResolveLoyaltyRule(loyaltyPrograms, org, req.locationId > 0 ? req.locationId : customer.locationId, customer.tier);
             res.programId = rule.programId;
@@ -724,6 +730,24 @@ namespace Krios.Services.Krios
                 if (!claim.success) continue;
                 appliedCouponIds.Add(validation.couponId);
             }
+        }
+
+        private async Task ApplyOutletGstRules(IDb db, InvoiceQuoteReq req)
+        {
+            var locationId = req.locationId;
+            var franchises = await franchiseService.SelectTransaction(db, new FranchiseSelectReq
+            {
+                orgId = req.orgId,
+                locationId = locationId > 0 ? locationId : 0,
+            });
+            var outlet = franchises.FirstOrDefault(f => locationId <= 0 || f.locationId == locationId)
+                ?? franchises.FirstOrDefault();
+            var gst = OutletGstRules.Resolve(outlet?.gstin, outlet?.gstRate ?? 0, outlet?.pricesIncludeGst ?? false);
+            req.defaultGstRate = gst.gstRate;
+            req.pricesIncludeGst = gst.pricesIncludeGst;
+            if (req.lines == null) return;
+            foreach (var line in req.lines)
+                line.gstRate = gst.gstRate;
         }
 
         private static decimal LineGstRate(InvoiceBillLine line, decimal fallback)

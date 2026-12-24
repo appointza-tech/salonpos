@@ -65,17 +65,17 @@ export function usePermissions() {
     [db, user],
   );
 
-  const view = user?.viewPaths
-    ? splitPaths(user.viewPaths)
-    : roleRow
-      ? splitPaths(roleRow["view"])
+  const view = roleRow
+    ? splitPaths(roleRow["view"])
+    : user?.viewPaths
+      ? splitPaths(user.viewPaths)
       : user
         ? fallbackNav(user.role)
         : "all";
-  const edit = user?.editPaths
-    ? splitPaths(user.editPaths)
-    : roleRow
-      ? splitPaths(roleRow["edit"])
+  const edit = roleRow
+    ? splitPaths(roleRow["edit"])
+    : user?.editPaths
+      ? splitPaths(user.editPaths)
       : user?.role === "STYLIST"
         ? ["/appointments"]
         : view;

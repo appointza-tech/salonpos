@@ -20,6 +20,7 @@ import {
 } from "@/pages/Appointments/appointment-resolve";
 import { pageTitle } from "@/brand";
 import { customersForOutlet } from "@/pages/Customers/customer-lookup";
+import { customerSharingOf } from "@/pages/Customers/customer-sharing";
 import {
   rowsAtLocation,
   servicesAtOutlet,
@@ -76,7 +77,12 @@ export function Page() {
     user,
   );
   const myName = String(me?.["name"] ?? user?.name ?? "");
-  const customers = customersForOutlet(allRows["customers"] ?? [], orgId, outletScope);
+  const customers = customersForOutlet(
+    allRows["customers"] ?? [],
+    orgId,
+    outletScope,
+    customerSharingOf(orgRow),
+  );
   const services = (allRows["services"] ?? []).filter((c) => String(c["orgId"]) === String(orgId));
   const staffRows = (allRows["staff"] ?? []).filter((c) => String(c["orgId"]) === String(orgId));
   const servicesForPicker = (editing: Row | null | undefined) => {

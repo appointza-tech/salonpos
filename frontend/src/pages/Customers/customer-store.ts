@@ -1,6 +1,7 @@
 import type { EntityId } from "@/ids";
 import type { Db, Row } from "@/store";
 import { findCustomerByPhoneInOrg, getCustomerById, normalizePhone } from "@/pages/Customers/customer-lookup";
+import { customerSharingOf } from "@/pages/Customers/customer-sharing";
 import { ensureCustomerReferralCode } from "@/pages/Loyalty/referral-service";
 import { readRewardDistribution, rollCustomerTier } from "@/pages/PrizeWheel/reward-distribution";
 
@@ -23,12 +24,14 @@ export type UpsertCustomerInput = {
 
 /** Find or create a customer by phone for this organisation (shared across outlets). */
 export async function upsertCustomerByPhone(store: CustomerStore, input: UpsertCustomerInput): Promise<Row> {
+  const orgRow = (store.db["organizations"] ?? []).find((o) => String(o["orgId"]) === String(input.orgId));
   const existing = findCustomerByPhoneInOrg(
     store.db["customers"] ?? [],
     input.phone,
     input.orgId,
     input.locationId,
     input.outlet,
+    customerSharingOf(orgRow),
   );
   const extra = { ...(input.extra ?? {}) };
   delete extra["referredBy"];
@@ -47,7 +50,6 @@ export async function upsertCustomerByPhone(store: CustomerStore, input: UpsertC
     void store.update("customers", String(existing.id), next);
     return next;
   }
-  const orgRow = (store.db["organizations"] ?? []).find((o) => String(o["orgId"]) === String(input.orgId));
   const tierWeights = readRewardDistribution(orgRow).customerTier;
   const row: Row = {
     id: 0,

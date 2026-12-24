@@ -17,6 +17,8 @@ namespace Krios.Services.Krios
         private readonly OtpMailer otpMailer;
         private readonly IHostEnvironment hostEnvironment;
         private readonly JwtTokenService jwtTokenService;
+        private readonly RefreshTokenService refreshTokenService;
+        private readonly UserLoginService userLoginService;
 
         public AuthService(
             IDbProvider dbprovider,
@@ -24,7 +26,9 @@ namespace Krios.Services.Krios
             IMemoryCache memoryCache,
             OtpMailer otpMailer,
             IHostEnvironment hostEnvironment,
-            JwtTokenService jwtTokenService)
+            JwtTokenService jwtTokenService,
+            RefreshTokenService refreshTokenService,
+            UserLoginService userLoginService)
         {
             this.dbprovider = dbprovider;
             this.cryptography = cryptography;
@@ -32,6 +36,8 @@ namespace Krios.Services.Krios
             this.otpMailer = otpMailer;
             this.hostEnvironment = hostEnvironment;
             this.jwtTokenService = jwtTokenService;
+            this.refreshTokenService = refreshTokenService;
+            this.userLoginService = userLoginService;
         }
 
         public async Task<AuthIdentifyRes> Identify(AuthIdentifyReq req)
@@ -410,7 +416,13 @@ namespace Krios.Services.Krios
                 language = UserLanguageSchema.Normalize(user.language),
             };
             jwtTokenService.AttachToLogin(resetRes);
+            await refreshTokenService.PersistAsync(resetRes.userId, resetRes.refresh_token, DateTime.UtcNow.AddDays(365));
             return resetRes;
+        }
+
+        public async Task<UserLoginRes> Refresh(AuthRefreshReq req)
+        {
+            return await userLoginService.RefreshSession(req ?? new AuthRefreshReq());
         }
 
         private static string OtpCacheKey(string value) => $"auth-otp:{value}";
@@ -455,6 +467,7 @@ namespace Krios.Services.Krios
                 language = UserLanguageSchema.Normalize(language),
             };
             jwtTokenService.AttachToLogin(res);
+            refreshTokenService.PersistAsync(res.userId, res.refresh_token, DateTime.UtcNow.AddDays(365)).GetAwaiter().GetResult();
             return res;
         }
 

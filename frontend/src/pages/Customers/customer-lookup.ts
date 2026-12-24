@@ -1,18 +1,26 @@
 import type { EntityId } from "@/ids";
 import type { Db, Row } from "@/store";
+import type { CustomerSharingMode } from "@/pages/Customers/customer-sharing";
 
 /** Last 10 digits — canonical phone key for India mobiles. */
 export function normalizePhone(phone: string) {
   return phone.replace(/\D/g, "").slice(-10);
 }
 
-/** Organisation customers (usable at every outlet). locationId is ignored. */
+/** Organisation customers. Shared mode ignores location; separate mode scopes to the outlet. */
 export function customersForOutlet(
   customers: Row[],
   orgId: EntityId | number,
-  _locationId?: EntityId | number | "all",
+  locationId?: EntityId | number | "all",
+  sharing: CustomerSharingMode = "shared",
 ) {
-  return customers.filter((c) => String(c["orgId"]) === String(orgId));
+  return customers.filter((c) => {
+    if (String(c["orgId"]) !== String(orgId)) return false;
+    if (sharing !== "separate") return true;
+    if (!locationId || locationId === "all") return true;
+    const loc = String(c["locationId"] ?? "");
+    return loc === String(locationId) || loc === "0" || loc === "";
+  });
 }
 
 export function customersForOrg(db: Db, orgId: EntityId) {
@@ -23,10 +31,21 @@ export function customersForOrg(db: Db, orgId: EntityId) {
  * Find customer by phone in the given list (organisation-wide).
  * locationId is unused — one mobile is one customer for the org.
  */
-export function findCustomerByPhone(customers: Row[], phone: string, _locationId?: EntityId | number | "all") {
+export function findCustomerByPhone(
+  customers: Row[],
+  phone: string,
+  locationId?: EntityId | number | "all",
+  sharing: CustomerSharingMode = "shared",
+) {
   const digits = normalizePhone(phone);
   if (digits.length < 10) return null;
-  return customers.find((c) => normalizePhone(String(c["phone"] ?? "")) === digits) ?? null;
+  return (
+    customers.find((c) => {
+      if (normalizePhone(String(c["phone"] ?? "")) !== digits) return false;
+      if (sharing !== "separate" || !locationId || locationId === "all") return true;
+      return String(c["locationId"] ?? "") === String(locationId);
+    }) ?? null
+  );
 }
 
 /** Prefix search (3+ digits) across the org — POS typeahead. */
@@ -35,11 +54,12 @@ export function customersByPhonePrefix(
   phone: string,
   orgId: EntityId | number,
   limit = 8,
+  locationId?: EntityId | number | "all",
+  sharing: CustomerSharingMode = "shared",
 ) {
   const digits = normalizePhone(phone);
   if (digits.length < 3) return [];
-  const hits = customers.filter((c) => {
-    if (String(c["orgId"]) !== String(orgId)) return false;
+  const hits = customersForOutlet(customers, orgId, locationId, sharing).filter((c) => {
     const stored = normalizePhone(String(c["phone"] ?? ""));
     return stored.startsWith(digits) || stored === digits;
   });
@@ -64,10 +84,15 @@ export function findCustomerByPhoneInOrg(
   customers: Row[],
   phone: string,
   orgId: EntityId | number,
-  _locationId?: EntityId | number | "all",
+  locationId?: EntityId | number | "all",
   _outlet?: string,
+  sharing: CustomerSharingMode = "shared",
 ) {
-  const matches = customersByPhoneInOrg(customers, phone, orgId);
+  const pool =
+    sharing === "separate" && locationId && locationId !== "all"
+      ? customersForOutlet(customers, orgId, locationId, "separate")
+      : customers;
+  const matches = customersByPhoneInOrg(pool, phone, orgId);
   if (matches.length === 0) return null;
   return [...matches].sort((a, b) => {
     const points = Number(b["points"] ?? 0) - Number(a["points"] ?? 0);
@@ -105,6 +130,22 @@ export function hasDuplicatePhoneAtOutlet(
   const digits = normalizePhone(phone);
   if (digits.length < 10) return false;
   return customersForOutlet(customers, orgId).some((c) => {
+    if (excludeId !== undefined && String(c.id) === String(excludeId)) return false;
+    return normalizePhone(String(c["phone"] ?? "")) === digits;
+  });
+}
+
+export function hasDuplicatePhone(
+  customers: Row[],
+  phone: string,
+  orgId: EntityId | number,
+  locationId: EntityId | number,
+  sharing: CustomerSharingMode = "shared",
+  excludeId?: string | number,
+) {
+  const digits = normalizePhone(phone);
+  if (digits.length < 10) return false;
+  return customersForOutlet(customers, orgId, locationId, sharing).some((c) => {
     if (excludeId !== undefined && String(c.id) === String(excludeId)) return false;
     return normalizePhone(String(c["phone"] ?? "")) === digits;
   });

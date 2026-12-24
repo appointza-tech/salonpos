@@ -198,10 +198,12 @@ export function InvoiceDetailPage() {
             <dt>Total discounts</dt>
             <dd>-{money(discounts)}</dd>
           </div>
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">GST ({String(row["gstRate"] ?? 18)}%)</dt>
-            <dd>{money(Number(row["tax"] ?? 0))}</dd>
-          </div>
+          {Number(row["tax"] ?? 0) > 0 || Number(row["gstRate"] ?? 0) > 0 ? (
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">GST ({String(row["gstRate"] ?? 0)}%)</dt>
+              <dd>{money(Number(row["tax"] ?? 0))}</dd>
+            </div>
+          ) : null}
           <div className="flex justify-between text-base font-semibold">
             <dt>Total</dt>
             <dd>{money(Number(row["total"] ?? 0))}</dd>

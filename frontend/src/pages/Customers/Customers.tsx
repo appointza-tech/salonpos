@@ -36,6 +36,8 @@ import { MembershipRes } from "@/model/memberships";
 import { MembershipPlanRes } from "@/model/membershipPlans";
 import { isValidPhone, isWhatsappNumber } from "@/pages/Customers/customer-store";
 import { CustomerService } from "@/services/customer.service";
+import { useData } from "@/store";
+import { customerSharingOf } from "@/pages/Customers/customer-sharing";
 import { MembershipService } from "@/services/membership.service";
 import { MembershipPlanService } from "@/services/membershipPlan.service";
 
@@ -225,6 +227,8 @@ function CustomersListPage() {
   const navigate = useNavigate();
   const { view } = useListView();
   const { org, location, locationId, orgId, scopeLabel } = useTenant();
+  const { allRows } = useData();
+  const sharing = customerSharingOf((allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(orgId)));
   const { user } = useAuth();
   const allowEdit = user?.role !== "STYLIST";
   const lockOutlet = (user?.role === "STYLIST" || user?.role === "STAFF") && Boolean(user.locationId || location?.locationId);
@@ -320,21 +324,27 @@ function CustomersListPage() {
   const scopedCustomers = useMemo(() => {
     return customers.filter((c) => {
       if (Number(c.orgId) !== oid) return false;
+      if (sharing !== "separate") return true;
       if (locationId === "all") return true;
       const loc = Number(c.locationId) || 0;
       return loc === 0 || loc === Number(locationId);
     });
-  }, [customers, oid, locationId]);
+  }, [customers, oid, locationId, sharing]);
 
   const uniqueRows = useMemo(() => {
     const best = new Map<string, CustomerRes>();
     for (const row of scopedCustomers) {
       const digits = phoneDigits(row.phone ?? "");
-      const key = digits.length >= 10 ? `${Number(row.locationId) || 0}:${digits}` : `id:${row.id}`;
+      const key =
+        digits.length >= 10
+          ? sharing === "separate"
+            ? `${Number(row.locationId) || 0}:${digits}`
+            : digits
+          : `id:${row.id}`;
       if (!best.has(key)) best.set(key, row);
     }
     return [...best.values()].sort((a, b) => Number(b.id) - Number(a.id));
-  }, [scopedCustomers]);
+  }, [scopedCustomers, sharing]);
 
   const planMap = useMemo(() => {
     const map = new Map<string, MembershipPlanRes>();
@@ -447,10 +457,14 @@ function CustomersListPage() {
           Number(c.id) !== Number(editing.id) &&
           Number(c.orgId) === oid &&
           phoneDigits(c.phone) === digits &&
-          digits.length >= 10,
+          digits.length >= 10 &&
+          (sharing !== "separate" || Number(c.locationId) === Number(payload.locationId)),
       );
       if (existing) {
-        nextFormError = "This phone already has a customer in this organisation.";
+        nextFormError =
+          sharing === "separate"
+            ? "This phone already has a customer at this outlet."
+            : "This phone already has a customer in this organisation.";
       }
     }
     if (nextFormError || Object.keys(nextFieldErrors).length) {

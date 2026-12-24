@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useCollection } from "@/store";
+
 import { useTenant } from "@/tenant";
 import {
   LOGO_SIZE_MAX,
@@ -21,11 +22,13 @@ import {
 } from "@/pages/Settings/bill-settings";
 import { BillPreview, sampleBillLines } from "@/pages/Bill/BillPreview";
 import { formatBillDate, printSalonBill } from "@/pages/Bill/print-bill";
+import { withOutletContactFallback } from "@/pages/Settings/bill-contact";
 
 export function BillEditor() {
   const { org, location, locationId } = useTenant();
   const { settings, save, locationId: billLocationId, headerLocationId } = useBillSettings();
   const { rows: franchises } = useCollection("franchises");
+  const { rows: locations } = useCollection("locations");
   const [form, setForm] = useState<BillSettings>(settings);
   const outletLabel =
     location?.name ??
@@ -36,8 +39,13 @@ export function BillEditor() {
     [franchises, billLocationId],
   );
   const previewSettings = useMemo(
-    () => mergeFranchiseGstin(form, franchises, billLocationId),
-    [form, franchises, billLocationId],
+    () =>
+      withOutletContactFallback(mergeFranchiseGstin(form, franchises, billLocationId), {
+        franchises,
+        locations,
+        locationId: billLocationId,
+      }),
+    [form, franchises, locations, billLocationId],
   );
 
   useEffect(() => setForm(settings), [settings]);
@@ -167,6 +175,12 @@ export function BillEditor() {
               City
             </Label>
             <Input id="bill-city" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
+          </div>
+          <div>
+            <Label htmlFor="bill-state" className="mb-1.5">
+              State
+            </Label>
+            <Input id="bill-state" value={form.state} onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))} />
           </div>
           <div>
             <Label htmlFor="bill-pin" className="mb-1.5">

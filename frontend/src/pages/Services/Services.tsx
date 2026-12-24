@@ -15,6 +15,9 @@ import {
 } from "@/pages/Settings/bill-settings";
 import { parseProductNeeds, serializeProductNeeds, recipesForService, SERVICE_PRODUCTS } from "@/pages/Services/service-recipe";
 import { useStockService } from "@/pages/Inventory/stock";
+import { ImportOutletDialog } from "@/components/ImportOutletDialog";
+import { useTenant } from "@/tenant";
+import { useState } from "react";
 
 const title = "Service Catalogue";
 const description =
@@ -211,8 +214,15 @@ export function Page() {
   const { allRows, create, remove, orgId } = useData();
   const { rows: assets } = useCollection("assets");
   const { rows: franchises } = useCollection("franchises");
+  const { org, location, locationId } = useTenant();
   const isStylist = user?.role === "STYLIST";
   const orgAssets = assets.filter((a) => String(a["orgId"]) === String(orgId));
+  const [importOpen, setImportOpen] = useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("import") === "1" : false,
+  );
+  const targetLocationId = locationId === "all" ? String(org.locations[0]?.locationId ?? "") : String(locationId);
+  const targetOutletName =
+    location?.name ?? org.locations.find((l) => String(l.locationId) === targetLocationId)?.name ?? "this outlet";
 
   function syncRecipes(row: Row) {
     const serviceId = String(row.id);
@@ -233,12 +243,40 @@ export function Page() {
   }
 
   return (
+    <>
+    <ImportOutletDialog
+      open={importOpen}
+      onOpenChange={setImportOpen}
+      title="Import services from another outlet"
+      noun="services"
+      outlets={org.locations.map((l) => ({ locationId: String(l.locationId), name: l.name }))}
+      targetLocationId={targetLocationId}
+      targetOutletName={targetOutletName}
+      rows={(allRows["services"] ?? []).filter((s) => String(s["orgId"]) === String(orgId))}
+      onImport={async (picked) => {
+        for (const row of picked) {
+          await create("services", {
+            ...row,
+            id: 0,
+            locationId: Number(targetLocationId) || 0,
+            outlet: targetOutletName,
+          });
+        }
+      }}
+    />
     <CrudPage
       module={{
         ...servicesModule,
         subtitle: isStylist ? "Services you can book and deliver. Catalogue edits are for managers." : servicesModule.subtitle,
       }}
       newButtonLabel="Create service"
+      extraToolbar={() =>
+        isStylist ? null : (
+          <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+            Import from another outlet
+          </Button>
+        )
+      }
       readOnly={isStylist}
       canCreate={!isStylist}
       canDelete={!isStylist}
@@ -364,5 +402,6 @@ export function Page() {
       }}
       onSaved={(row) => syncRecipes(row)}
     />
+    </>
   );
 }

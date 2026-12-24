@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_app/platform")({
   beforeLoad: () => {
     const user = getStoredSession();
     if (!user) throw redirect({ to: "/login" });
-    if (user.role !== "SUPER_ADMIN") throw redirect({ to: workspaceHomePath(user.role) });
+    if (user.role !== "SUPER_ADMIN") throw redirect({ to: workspaceHomePath(user.role, user.viewPaths) as "/dashboard" });
   },
   head: () => ({
     meta: [

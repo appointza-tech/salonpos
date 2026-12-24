@@ -44,6 +44,30 @@ describe("customer scoping (organisation-wide)", () => {
     expect(customerName({ customers: fixtureCustomers }, 101)).toBe("Priya Sharma");
   });
 
+  it("scopes lookup and duplicates to the outlet when sharing is separate", () => {
+    const atA = findCustomerByPhoneInOrg(
+      fixtureCustomers,
+      FIXTURE_PHONE,
+      FIXTURE_ORG_ID,
+      FIXTURE_OUTLET_A,
+      undefined,
+      "separate",
+    );
+    const atB = findCustomerByPhoneInOrg(
+      fixtureCustomers,
+      FIXTURE_PHONE,
+      FIXTURE_ORG_ID,
+      FIXTURE_OUTLET_B,
+      undefined,
+      "separate",
+    );
+    expect(atA?.id).toBe(101);
+    expect(atB?.id).toBe(102);
+    expect(customersForOutlet(fixtureCustomers, FIXTURE_ORG_ID, FIXTURE_OUTLET_A, "separate").map((c) => c.id)).toEqual([
+      101,
+    ]);
+  });
+
   it("detects duplicate phone within the organisation", () => {
     expect(
       hasDuplicatePhoneAtOutlet(fixtureCustomers, FIXTURE_PHONE, FIXTURE_ORG_ID, FIXTURE_OUTLET_A),

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { invoiceService } from "@/services/invoice.service";
 import { toRow } from "@/entity-row";
-import { readBillSettingsForOutlet } from "@/pages/Settings/bill-settings";
+import { mergeFranchiseGstin, readBillSettingsForOutlet } from "@/pages/Settings/bill-settings";
+import { withOutletContactFallback } from "@/pages/Settings/bill-contact";
 import { printInvoiceRow } from "@/pages/Bill/print-bill";
 import { useData } from "@/store";
 import { useTenant } from "@/tenant";
@@ -59,9 +60,20 @@ export function InvoicePrintPage() {
   const settings = useMemo(
     () =>
       row && orgRow
-        ? readBillSettingsForOutlet(orgRow, orgId, String(row["locationId"] ?? "0"))
+        ? withOutletContactFallback(
+            mergeFranchiseGstin(
+              readBillSettingsForOutlet(orgRow, orgId, String(row["locationId"] ?? "0")),
+              allRows["franchises"],
+              String(row["locationId"] ?? "0"),
+            ),
+            {
+              franchises: allRows["franchises"],
+              locations: allRows["locations"],
+              locationId: String(row["locationId"] ?? "0"),
+            },
+          )
         : readBillSettingsForOutlet(orgRow, orgId, "0"),
-    [orgRow, orgId, row],
+    [orgRow, orgId, row, allRows],
   );
 
   const canPrint = useMemo(() => Boolean(row && orgRow), [row, orgRow]);

@@ -6,12 +6,14 @@ import {
   invoiceDisplayId,
   mergeFranchiseGstin,
   money2,
+  outletChargesGst,
   outletPricesIncludeGst,
   readBillSettingsForOutlet,
   type BillPreviewLine,
   type BillSettings,
 } from "@/pages/Settings/bill-settings";
 import { claimedRewardFooterNotes } from "@/pages/Invoices/invoice-claimed-rewards";
+import { withOutletContactFallback } from "@/pages/Settings/bill-contact";
 import { invoiceDiscountTotal } from "@/pages/Reports/sales-analytics";
 import type { Db, Row } from "@/store";
 
@@ -81,6 +83,7 @@ function receiptHeaderHtml(input: PrintBillInput, name: string, cityLine: string
   const address = htmlIf(input.settings.address, `<div class="addr">${escapeHtml(input.settings.address)}</div>`);
   const landmark = htmlIf(input.settings.landmark, `<div>${escapeHtml(input.settings.landmark)}</div>`);
   const phone = htmlIf(input.settings.phone, `<div class="phone">Ph: ${escapeHtml(input.settings.phone)}</div>`);
+  const email = htmlIf(input.settings.email, `<div>${escapeHtml(input.settings.email)}</div>`);
   const tagline = htmlIf(input.settings.tagline, `<div class="tag">${escapeHtml(input.settings.tagline)}</div>`);
   const smallName = htmlIf(name, `<div class="name small">${escapeHtml(name)}</div>`);
   const largeName = htmlIf(name, `<div class="name">${escapeHtml(name)}</div>`);
@@ -94,13 +97,16 @@ function receiptHeaderHtml(input: PrintBillInput, name: string, cityLine: string
     ? `<div style="margin-top:4px;font-size:11px;font-weight:600;">${gstBits}</div>`
     : "";
   const body = input.settings.compactHeader
-    ? `${address}${landmark}${phone}${smallName}${tagline}`
-    : `${largeName}${tagline}${address}${landmark}${phone}`;
+    ? `${address}${landmark}${phone}${email}${smallName}${tagline}`
+    : `${largeName}${tagline}${address}${landmark}${phone}${email}`;
   return `${htmlIf(logo, `<img src="${escapeHtml(logo)}" alt="" />`)}${body}${gstLine}`;
 }
 
 function receiptHtml(input: PrintBillInput) {
-  const gstRate = Number(input.gstRate ?? input.lines[0]?.gstRate ?? input.settings.defaultGstRate) || 0;
+  const chargesGst = outletChargesGst(input.settings);
+  const gstRate = chargesGst
+    ? Number(input.gstRate ?? input.lines[0]?.gstRate ?? input.settings.defaultGstRate) || 5
+    : 0;
   const items = input.lines.length
     ? input.lines.map((l) => ({ ...l, gstRate: Number(l.gstRate) || gstRate }))
     : [{ name: "Sale", qty: 1, gstRate, amount: 0 }];
@@ -113,17 +119,18 @@ function receiptHtml(input: PrintBillInput) {
   );
   const afterDiscounts = Math.max(0, subtotal - discountTotal);
   const includeGst =
-    input.pricesIncludeGst ??
-    (gstRate > 0 && (outletPricesIncludeGst(input.settings) || Boolean(input.settings.pricesIncludeGst)));
+    chargesGst &&
+    (input.pricesIncludeGst ??
+      (gstRate > 0 && (outletPricesIncludeGst(input.settings) || Boolean(input.settings.pricesIncludeGst))));
   const gst = includeGst ? gstInclusive(afterDiscounts, gstRate) : gstExclusive(afterDiscounts, gstRate);
   const taxable = gst.taxable;
-  const total = includeGst ? afterDiscounts : gst.total;
+  const total = includeGst || !chargesGst ? afterDiscounts : gst.total;
   const paid = input.cashReceived ?? total;
   const balance = Math.max(0, total - paid);
-  const showGstSplit = gstRate > 0 && input.settings.showGstSplit !== false;
+  const showGstSplit = chargesGst && gstRate > 0 && input.settings.showGstSplit !== false;
   const gstLabel = includeGst ? `GST (${gstRate}% included)` : `GST (${gstRate}%)`;
   const name = String(input.settings.legalName ?? "").trim();
-  const cityLine = [input.settings.city, input.settings.pincode].filter(Boolean).join("-");
+  const cityLine = [input.settings.city, input.settings.state, input.settings.pincode].filter(Boolean).join("-");
   const logo = input.settings.showLogo ? salonLogoUrl(input.logo) : "";
   const logoPx = clampLogoSize(input.settings.logoSize);
   const payment = input.payment || "Cash";
@@ -135,7 +142,7 @@ function receiptHtml(input: PrintBillInput) {
         <td>${escapeHtml(line.name.toUpperCase())}</td>
         <td class="r">${money2(unit)}</td>
         <td class="r">${line.qty}</td>
-        <td class="r">${gstRate}</td>
+        ${chargesGst ? `<td class="r">${gstRate}</td>` : ""}
         <td class="r">${money2(line.amount)}</td>
       </tr>`;
     })
@@ -144,7 +151,7 @@ function receiptHtml(input: PrintBillInput) {
   const discountRows = discounts
     .map(
       (d) =>
-        `<tr><td colspan="4">${escapeHtml(d.label)}</td><td class="r">-${money2(d.amount)}</td></tr>`,
+        `<tr><td colspan="${chargesGst ? 4 : 3}">${escapeHtml(d.label)}</td><td class="r">-${money2(d.amount)}</td></tr>`,
     )
     .join("");
 
@@ -154,7 +161,7 @@ function receiptHtml(input: PrintBillInput) {
     <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${money2(subtotal)}</span></div>
     ${discountTotal > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${money2(discountTotal)}</span></div>` : ""}
     <div style="display:flex;justify-content:space-between;"><span>Taxable</span><span>${money2(taxable)}</span></div>
-    ${gstRate > 0 ? `<div style="display:flex;justify-content:space-between;"><span>${gstLabel}</span><span>${money2(gst.tax)}</span></div>` : ""}
+    ${chargesGst && gstRate > 0 ? `<div style="display:flex;justify-content:space-between;"><span>${gstLabel}</span><span>${money2(gst.tax)}</span></div>` : ""}
   </div>`;
 
   const gstTable =
@@ -213,7 +220,7 @@ function receiptHtml(input: PrintBillInput) {
   </div>
   <table>
     <thead>
-      <tr><th>PARTICULARS</th><th class="r">RATE</th><th class="r">QTY</th><th class="r">GST%</th><th class="r">AMT</th></tr>
+      <tr><th>PARTICULARS</th><th class="r">RATE</th><th class="r">QTY</th>${chargesGst ? `<th class="r">GST%</th>` : ""}<th class="r">AMT</th></tr>
     </thead>
     <tbody>${lineRows}${discountRows}</tbody>
   </table>
@@ -378,10 +385,9 @@ export function printStoredInvoice(
   ctx: { orgRow?: Row; orgId: string | number; salonName: string; logo?: string | null; db?: Db },
 ): boolean {
   const locId = String(row["locationId"] ?? "0");
-  const settings = mergeFranchiseGstin(
-    readBillSettingsForOutlet(ctx.orgRow, ctx.orgId, locId),
-    ctx.db?.["franchises"],
-    locId,
+  const settings = withOutletContactFallback(
+    mergeFranchiseGstin(readBillSettingsForOutlet(ctx.orgRow, ctx.orgId, locId), ctx.db?.["franchises"], locId),
+    { franchises: ctx.db?.["franchises"], locations: ctx.db?.["locations"], locationId: locId },
   );
   const ok = printInvoiceRow(row, settings, ctx.salonName, ctx.logo, ctx.db);
   if (ok) return true;

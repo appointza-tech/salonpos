@@ -45,6 +45,8 @@ export type Tenant = {
   businessType: string;
   brandColor: string;
   logo: string;
+  theme: string;
+  customerSharing: string;
   locations: OrgLocation[];
 };
 
@@ -55,8 +57,10 @@ export const EMPTY_TENANT: Tenant = {
   domain: "",
   website: "",
   businessType: "",
-  brandColor: "#2f5bff",
+  brandColor: "#6b3a7d",
   logo: "",
+  theme: "krios-plum",
+  customerSharing: "shared",
   locations: [],
 };
 
@@ -116,6 +120,8 @@ function tenantsFromApi(orgs: OrganizationRes[], locations: LocationRes[]): Tena
       businessType: o.businessType,
       brandColor: o.brandColor,
       logo: o.logo ?? "",
+      theme: o.theme || "krios-plum",
+      customerSharing: o.customerSharing || "shared",
       locations: locs.filter((l) => Number(l.orgId) === oid).map(locFromApi),
     };
   });
