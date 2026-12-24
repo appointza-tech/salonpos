@@ -71,7 +71,7 @@ test.describe("roles and access", () => {
     await dialog.getByLabel("Name", { exact: true }).fill(userName);
     await dialog.getByLabel("Email").fill(`qa.${Date.now()}@example.com`);
     await dialog.getByLabel("Phone").fill(userPhone);
-    await dialog.getByLabel("Password").fill("E2ePass1");
+    await dialog.locator("#password").fill("E2ePass1");
     await pickOption(page, dialog.locator("#role"), /^Receptionist\b/);
     if (await dialog.locator("#outlet").count()) {
       await pickOption(page, dialog.locator("#outlet"), new RegExp(outletA));
@@ -93,6 +93,8 @@ test.describe("roles and access", () => {
       await login(desk, { mobile: userPhone, password: "E2ePass1", allowPasswordChange: true });
       await expect(desk.getByLabel("Location (assigned)")).toHaveValue(new RegExp(outletA));
       await expect(desk.getByLabel("Select location")).toHaveCount(0);
+      await expect(desk.getByText("All outlets")).toHaveCount(0);
+      await expect(desk.getByLabel("Location (assigned)")).not.toHaveValue(/all outlets/i);
 
       await desk.goto("/customers");
       await desk.getByPlaceholder("Search customers…").fill(guestB);
@@ -157,7 +159,7 @@ test.describe("roles and access", () => {
     await userDialog.getByLabel("Name", { exact: true }).fill(stylistName);
     await userDialog.getByLabel("Email").fill(email);
     await userDialog.getByLabel("Phone").fill(phone);
-    await userDialog.getByLabel("Password").fill("E2ePass1");
+    await userDialog.locator("#password").fill("E2ePass1");
     await pickOption(page, userDialog.locator("#role"), /^Stylist\b/);
     if (await userDialog.locator("#outlet").count()) {
       await pickOption(page, userDialog.locator("#outlet"), new RegExp(outlet));

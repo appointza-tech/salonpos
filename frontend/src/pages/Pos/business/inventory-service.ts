@@ -39,9 +39,12 @@ export function orgSkus(db: Record<string, Row[]>, orgId: EntityId) {
 }
 
 export function orgMovements(db: Record<string, Row[]>, orgId: EntityId, locationId?: EntityId) {
-  const rows = (db[STOCK_MOVEMENTS] ?? []).filter((m) => String(m["orgId"]) === orgId);
+  const rows = (db[STOCK_MOVEMENTS] ?? []).filter((m) => String(m["orgId"]) === String(orgId));
   if (!locationId || locationId === "all") return rows;
-  return rows.filter((m) => String(m["locationId"]) === locationId);
+  return rows.filter((m) => {
+    const mLoc = String(m["locationId"] ?? "");
+    return !mLoc || mLoc === "0" || mLoc === String(locationId);
+  });
 }
 
 /** Remaining qty for a SKU, optionally scoped to one outlet. */

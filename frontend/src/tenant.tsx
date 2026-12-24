@@ -6,6 +6,7 @@ import { organizationService } from "@/services/organization.service";
 import type { LocationRes } from "@/model/locations";
 import type { OrganizationRes } from "@/model/organizations";
 import { authTokenStore } from "@/utils/auth-token.util";
+import { assignedOutletId, locksToAssignedOutlet } from "@/outlet-scope";
 import { isPublicSalonBrowserPath } from "@/pages/Book/public-route";
 import { loadPublicSalonBootstrapDb } from "@/hooks/usePublicSalonBootstrap";
 import {
@@ -149,7 +150,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   const [stickyName, setStickyName] = useState<string>(() => readTenantStored(TENANT_ORG_NAME_KEY));
 
   const pinnedOrgId = user && user.role !== "SUPER_ADMIN" && user.orgId ? Number(user.orgId) : null;
-  const pinnedLocationId = user?.role === "STYLIST" && user.locationId ? user.locationId : null;
+  const pinnedLocationId = locksToAssignedOutlet(user) ? assignedOutletId(user) : null;
 
   const reloadTenants = useCallback(async () => {
     setLoading(true);
@@ -246,7 +247,10 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   }, [pinnedOrgId, orgId, tenants, stickyName]);
 
   useEffect(() => {
-    if (pinnedLocationId) setLocation(String(pinnedLocationId));
+    if (!pinnedLocationId) return;
+    const next = String(pinnedLocationId);
+    setLocation(next);
+    writeTenantStored(TENANT_LOC_KEY, next);
   }, [pinnedLocationId]);
 
   const org = useMemo(() => {
@@ -268,13 +272,14 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       const next = pinnedOrgId || id;
       if (!next) return;
       setOrg(next);
-      setLocation("all");
-      writeTenantStored(TENANT_LOC_KEY, "all");
+      const nextLoc = pinnedLocationId ? String(pinnedLocationId) : "all";
+      setLocation(nextLoc);
+      writeTenantStored(TENANT_LOC_KEY, nextLoc);
       const resolved = String(name ?? "").trim() || tenants.find((t) => t.orgId === next)?.name || stickyName;
       if (resolved) setStickyName(resolved);
       persistTenantOrg(next, resolved);
     },
-    [pinnedOrgId, tenants, stickyName],
+    [pinnedOrgId, pinnedLocationId, tenants, stickyName],
   );
 
   const setLocationId = useCallback(
@@ -297,11 +302,12 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       return [...prev, tenant];
     });
     setOrg(tenant.orgId);
-    setLocation("all");
-    writeTenantStored(TENANT_LOC_KEY, "all");
+    const nextLoc = pinnedLocationId ? String(pinnedLocationId) : "all";
+    setLocation(nextLoc);
+    writeTenantStored(TENANT_LOC_KEY, nextLoc);
     persistTenantOrg(tenant.orgId, tenant.name);
     if (tenant.name) setStickyName(tenant.name);
-  }, []);
+  }, [pinnedLocationId]);
 
   const ensureTenantBySlug = useCallback(
     async (slug: string): Promise<Tenant | null> => {

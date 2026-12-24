@@ -145,6 +145,10 @@ export function Page() {
             };
           }
           const role = roleByStoredValue(roles, rest["role"]);
+          const outletName = String(rest["outlet"] ?? "").trim();
+          const outletMatch = outlets.find((o) => String(o["name"] ?? "").trim() === outletName);
+          const locationId =
+            Number(outletMatch?.["locationId"] || outletMatch?.id || rest["locationId"] || 0) || 0;
           return {
             ...rest,
             name: String(rest["name"] ?? "").trim(),
@@ -153,6 +157,8 @@ export function Page() {
             password: cleanPassword(String(rest["password"] ?? "")),
             role: role ? String(role["name"] ?? rest["role"] ?? "") : String(rest["role"] ?? ""),
             permissions: role ? permissionSummary(role) : String(rest["permissions"] ?? ""),
+            locationId,
+            outlet: outletName || String(outletMatch?.["name"] ?? rest["outlet"] ?? ""),
           };
         }}
       />

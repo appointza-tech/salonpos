@@ -43,14 +43,21 @@ test.describe("inventory", () => {
     await page.getByPlaceholder(/Search/i).fill(product);
     await page.getByRole("row", { name: new RegExp(product) }).getByRole("button", { name: /^Edit / }).click();
     const edit = page.getByRole("dialog");
-    await edit.getByLabel("Add quantity").fill("2");
+    await expect(edit.getByPlaceholder("e.g. 10")).toBeVisible();
+    await edit.getByPlaceholder("e.g. 10").fill("2");
     await edit.getByRole("button", { name: "Post stock in" }).click();
     await expect(page.locator("[data-sonner-toast]")).toContainText(/Added 2/i);
     await edit.getByRole("button", { name: "Cancel" }).click();
 
     await page.getByRole("button", { name: "Stock movements" }).click();
+    await expect(page.getByText("No stock movements yet.")).toHaveCount(0);
     await expect(page.getByText(product).first()).toBeVisible();
     await expect(page.getByText("Adjustment").first()).toBeVisible();
+
+    await selectHeaderOutlet(page, "All locations");
+    await expect(page.getByText(product).first()).toBeVisible();
+    await selectHeaderOutlet(page, outlet);
+    await expect(page.getByText(product).first()).toBeVisible();
 
     await page.goto("/pos");
     await selectHeaderOutlet(page, outlet);
@@ -64,7 +71,10 @@ test.describe("inventory", () => {
     await page.goto("/inventory");
     await selectHeaderOutlet(page, outlet);
     await page.getByRole("button", { name: "Stock movements" }).click();
+    await expect(page.getByText("No stock movements yet.")).toHaveCount(0);
     await expect(page.getByText(product).first()).toBeVisible();
+    await expect(page.getByText("Sale").first()).toBeVisible();
+    await selectHeaderOutlet(page, "All locations");
     await expect(page.getByText("Sale").first()).toBeVisible();
 
     await page.getByRole("button", { name: "Products & balance" }).click();

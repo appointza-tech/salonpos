@@ -110,6 +110,8 @@ namespace Krios.Services.Krios
         {
             "Invoice", "Appointment", "Staff", "Service", "Shift", "Attendance", "Leave",
             "Payroll", "Commission", "Expense", "Feedback", "QrCheckin", "User", "Membership", "MembershipUsage",
+            "Customer", "Inventory", "StockMovement", "ServiceProduct", "Vendor",
+            "LoyaltyTransaction", "Coupon", "Voucher", "Campaign",
         };
 
         private static readonly HashSet<string> StylistNarrowControllers = new(StringComparer.OrdinalIgnoreCase)

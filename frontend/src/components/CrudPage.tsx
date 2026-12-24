@@ -210,7 +210,9 @@ export function CrudPage({
   const listPending =
     collectionLoading || (tenantLoading && Number(org.orgId) > 0 && rows.length === 0) || (tenantLoading && !org.orgId);
   const { user } = useAuth();
-  const lockAssignedLocation = user?.role === "STYLIST" && Boolean(user.locationId || location?.locationId);
+  const lockAssignedLocation = Boolean(
+    (user?.role === "STYLIST" || user?.role === "STAFF") && (user.locationId || location?.locationId),
+  );
   const { canEditHere } = usePermissions();
   const allowMutate = user?.role === "SUPER_ADMIN" || canEditHere;
   const { view } = useListView();

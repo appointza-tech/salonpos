@@ -227,7 +227,7 @@ function CustomersListPage() {
   const { org, location, locationId, orgId, scopeLabel } = useTenant();
   const { user } = useAuth();
   const allowEdit = user?.role !== "STYLIST";
-  const lockOutlet = user?.role === "STYLIST" && Boolean(user.locationId || location?.locationId);
+  const lockOutlet = (user?.role === "STYLIST" || user?.role === "STAFF") && Boolean(user.locationId || location?.locationId);
 
   const outlets = useMemo(
     () =>
@@ -318,17 +318,22 @@ function CustomersListPage() {
   };
 
   const scopedCustomers = useMemo(() => {
-    return customers.filter((c) => Number(c.orgId) === oid);
-  }, [customers, oid]);
+    return customers.filter((c) => {
+      if (Number(c.orgId) !== oid) return false;
+      if (locationId === "all") return true;
+      const loc = Number(c.locationId) || 0;
+      return loc === 0 || loc === Number(locationId);
+    });
+  }, [customers, oid, locationId]);
 
   const uniqueRows = useMemo(() => {
     const best = new Map<string, CustomerRes>();
     for (const row of scopedCustomers) {
       const digits = phoneDigits(row.phone ?? "");
-      const key = digits.length >= 10 ? digits : `id:${row.id}`;
+      const key = digits.length >= 10 ? `${Number(row.locationId) || 0}:${digits}` : `id:${row.id}`;
       if (!best.has(key)) best.set(key, row);
     }
-    return [...best.values()];
+    return [...best.values()].sort((a, b) => Number(b.id) - Number(a.id));
   }, [scopedCustomers]);
 
   const planMap = useMemo(() => {
@@ -467,6 +472,9 @@ function CustomersListPage() {
       } as CustomerRes);
       toast.success(isNew ? "Customer created" : "Customer updated");
       closeCustomerDialog();
+      setQuery("");
+      setDebouncedQuery("");
+      setPage(0);
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Save failed");

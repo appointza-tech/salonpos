@@ -111,6 +111,7 @@ test.describe("walk-in and public booking", () => {
     await page.goto("/customers");
     await selectHeaderOutlet(page, outlet);
     await page.getByPlaceholder("Search customers…").fill(guest);
+    await expect(page.getByRole("link", { name: guest })).toBeVisible();
     await page.getByRole("link", { name: guest }).click();
     await expect(page.getByText("QR check-ins")).toBeVisible();
 

@@ -65,7 +65,18 @@ namespace Krios.Utils
             if (ScreenAccess.ShouldClampLocation(profile, controller))
             {
                 foreach (var arg in context.ActionArguments.Values)
+                {
+                    var requested = ReadLocation(arg);
+                    if (requested > 0 && requested != profile.LocationId)
+                    {
+                        context.Result = new ObjectResult(new { message = "You do not have access to this outlet." })
+                        {
+                            StatusCode = StatusCodes.Status403Forbidden,
+                        };
+                        return;
+                    }
                     ForceLocation(arg, profile.LocationId);
+                }
             }
 
             HashSet<long>? customerIds = null;
@@ -76,7 +87,13 @@ namespace Krios.Utils
             }
 
             var executed = await next();
-            if (customerIds == null || executed.Result is not ObjectResult objectResult || objectResult.Value == null)
+            if (executed.Result is not ObjectResult objectResult || objectResult.Value == null)
+                return;
+
+            if (ScreenAccess.ShouldClampLocation(profile, controller))
+                FilterByLocation(objectResult.Value, profile.LocationId);
+
+            if (customerIds == null)
                 return;
 
             NarrowResult(objectResult.Value, controller, profile, customerIds, customerNames!);
@@ -176,6 +193,14 @@ namespace Krios.Utils
             return (ids, names);
         }
 
+        private static long ReadLocation(object? argument)
+        {
+            if (argument == null) return 0;
+            var itemProp = argument.GetType().GetProperty("item", BindingFlags.Public | BindingFlags.Instance);
+            var item = itemProp?.GetValue(argument) ?? argument;
+            return ReadLong(item, "locationId");
+        }
+
         private static void ForceLocation(object? argument, long locationId)
         {
             if (argument == null || locationId <= 0) return;
@@ -184,6 +209,35 @@ namespace Krios.Utils
             var prop = item.GetType().GetProperty("locationId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
             if (prop != null && prop.CanWrite && prop.PropertyType == typeof(long))
                 prop.SetValue(item, locationId);
+        }
+
+        private static void FilterByLocation(object value, long locationId)
+        {
+            if (locationId <= 0) return;
+            var itemProp = value.GetType().GetProperty("item", BindingFlags.Public | BindingFlags.Instance);
+            if (itemProp == null || !itemProp.CanWrite) return;
+            var item = itemProp.GetValue(value);
+            if (item == null) return;
+
+            if (item is IList list)
+            {
+                if (!list.GetType().IsGenericType) return;
+                var elementType = list.GetType().GetGenericArguments()[0];
+                var filtered = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(elementType))!;
+                foreach (var row in list)
+                {
+                    if (row == null) continue;
+                    var rowLoc = ReadLong(row, "locationId");
+                    if (rowLoc <= 0 || rowLoc == locationId)
+                        filtered.Add(row);
+                }
+                itemProp.SetValue(value, filtered);
+                return;
+            }
+
+            var singleLoc = ReadLong(item, "locationId");
+            if (singleLoc > 0 && singleLoc != locationId)
+                itemProp.SetValue(value, null);
         }
 
         private static void NarrowResult(object value, string controller, AccessProfile profile, HashSet<long> customerIds, HashSet<string> customerNames)
