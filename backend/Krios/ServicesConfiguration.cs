@@ -29,6 +29,7 @@ namespace Krios
             services.AddScoped<Krios.Services.Krios.InventoryService>();
             services.AddScoped<Krios.Services.Krios.InventoryStockService>();
             services.AddScoped<Krios.Services.Krios.ExpenseService>();
+            services.AddScoped<Krios.Services.Krios.ReportService>();
             services.AddScoped<Krios.Services.Krios.StaffService>();
             services.AddScoped<Krios.Services.Krios.ShiftService>();
             services.AddScoped<Krios.Services.Krios.AttendanceService>();

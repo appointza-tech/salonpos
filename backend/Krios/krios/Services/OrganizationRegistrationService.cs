@@ -237,7 +237,7 @@ namespace Krios.Services.Krios
         }
 
         private const string StaffPaths =
-            "/dashboard,/front-desk,/customers,/appointments,/pos,/invoices,/walk-in,/services,/feedback,/memberships,/loyalty,/offers,/coupons,/prize-wheel,/scratch-card,/campaigns,/inventory,/vendors,/reports,/setup";
+            "/dashboard,/front-desk,/customers,/appointments,/pos,/invoices,/walk-in,/services,/feedback,/memberships,/loyalty,/offers,/coupons,/prize-wheel,/scratch-card,/campaigns,/inventory,/vendors,/expenses,/reports,/setup";
 
         private const string StylistPaths =
             "/dashboard,/front-desk,/appointments,/customers,/services,/feedback,/shifts,/attendance,/leaves,/commissions";

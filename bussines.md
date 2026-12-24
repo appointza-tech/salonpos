@@ -134,6 +134,17 @@ if eligible >= minSpend:
 
 ### Inventory & Expenses
 - Stock movements can be org-wide catalog; consumption/sale tied to outlet context on POS.
+- `/expenses` records outlet spend (amount, category, date, notes, outlet). Owner/Admin see every outlet; Outlet Manager is clamped to the assigned outlet. Receptionist and Stylist do not get this screen by default.
+- Rejected and Inactive expenses do not count. Pending, Approved, and Active (legacy) rows do.
+
+### Reports (`/reports`)
+- Paid invoices only. Header outlet and the selected period (Day / Week / Month / …) scope every figure.
+- Collected **Revenue** remains `invoice.total` (includes GST), matching Dashboard.
+- **Net Revenue (ex-GST)** = paid `invoice.total − invoice.tax`.
+- **Expenses** = sum of in-scope expense amounts in the period.
+- **Staff Commissions** = sum of in-scope commission `amount` in the period.
+- **Net Profit** = Net Revenue (ex-GST) − Expenses − Staff Commissions.
+- `POST /api/Report/GetSummary` returns the same figures, plus category and outlet breakdowns.
 
 ### Loyalty / Memberships
 - Loyalty programs may be org-wide config; **customer balances are per customer row (per outlet)**.
@@ -275,7 +286,7 @@ Header **org + outlet** still filters outlet-scoped lists (§1). Org-wide collec
 |--------|---------------------|------------------------|
 | `/register` | none (creates org) | — |
 | `/dashboard` | appointments, customers, invoices, qrCheckins, feedback, inventory, stockMovements | POS, walk-in, booking, customers, inventory, appointments |
-| `/reports` | invoices, feedback, commissions, staff | POS CompleteSale, staff, commissions |
+| `/reports` | invoices, feedback, commissions, staff, expenses | POS CompleteSale, staff, commissions, `/expenses` |
 | `/front-desk` | core + appointments/customers as used by desk UI | appointments, customers, POS |
 | `/customers` | customers (+ franchises for outlet field) | customers CRUD, POS (points/visits/tier), walk-in, booking |
 | `/customers/:id` | customers, invoices, loyaltyTransactions, appointments, qrCheckins, stockMovements, memberships, membershipPlans, membershipUsage, feedback, wheelSpins, scratchPlays, qrOfferRedemptions, partnerCoupons | POS, loyalty, memberships, walk-in, games, coupons |
@@ -369,6 +380,7 @@ When data is **created or updated** on the left, the screens on the right read t
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | **Reports profit:** Net Profit = Net Revenue (ex-GST) − Expenses − Staff Commissions, scoped by org, outlet, and report period. |
 | 2026-12-23 | **§11 Screen connections:** shared collections + route load list + CompleteSale fan-out; write→refresh matrix; sync checklist. Graph lives in this file only (no code change). |
 | 2026-12-05 | Public bootstrap: public DTOs only (no audit/email); locations include `orgId`+`status`; walk-in lookup is profile-only + phone index; admin membership create posts sale invoice; POS quote shows Recalculating until server quote returns |
 | 2026-12-05 | API: unhandled errors return generic JSON 500 (details logged server-side only). Org/invoice services auto-`ADD COLUMN IF NOT EXISTS` for `walkInRewardMode` and invoice discount breakdown columns |

@@ -7,6 +7,10 @@ import {
   createService,
   createStaff,
   ensureTwoOutlets,
+  istDate,
+  openCreate,
+  pickOption,
+  submitDialog,
   expectedPoints,
   findCustomerOnPos,
   readLoyaltyRule,
@@ -115,11 +119,58 @@ test.describe("pos billing", () => {
     expect(reports).toBe(dash);
   });
 
-  test("reports expenses and profit", async ({}, testInfo) => {
-    testInfo.skip(
-      true,
-      "bussines.md does not define Reports expenses or profit. PR #1 left those figures out on purpose.",
+  test("reports expenses and profit", async ({ page }) => {
+    const prefix = qaPrefix();
+    const { a: outlet } = await ensureTwoOutlets(page, prefix);
+    const customer = `${prefix} Profit`;
+    const phone = uniquePhone();
+    const stylist = `${prefix} Profit Stylist`;
+    const service = `${prefix} Profit Cut`;
+    const price = 500;
+    const expenseAmount = 80;
+    const expenseNote = `${prefix} rent`;
+
+    await createStaff(page, { name: stylist, phone: uniquePhone(), outlet });
+    await createService(page, { name: service, price, gst: "5", outlet });
+    await createCustomer(page, { name: customer, phone, outlet });
+
+    await page.goto("/pos");
+    await selectHeaderOutlet(page, outlet);
+    await findCustomerOnPos(page, phone, customer);
+    await chooseStylist(page, stylist);
+    await addCatalogueItem(page, "services", service);
+    await waitForQuote(page);
+    await page.getByTestId("pos-generate-bill").click();
+    await expect(page.getByText(/generated/i)).toBeVisible();
+
+    await page.goto("/expenses");
+    await selectHeaderOutlet(page, outlet);
+    const dialog = await openCreate(page, "Create Expense");
+    await pickOption(page, dialog.locator("#category"), "Rent");
+    await dialog.getByLabel("Amount").fill(String(expenseAmount));
+    await dialog.getByLabel("Date").fill(istDate());
+    await pickOption(page, dialog.locator("#status"), "Approved");
+    await dialog.getByLabel("Notes").fill(expenseNote);
+    if (await dialog.getByTestId("crud-location").count()) {
+      await pickOption(page, dialog.getByTestId("crud-location"), new RegExp(outlet));
+    }
+    await submitDialog(dialog, "Create Expense");
+    await expect(page.getByText(expenseNote).first()).toBeVisible();
+
+    await page.goto("/reports");
+    await selectHeaderOutlet(page, outlet);
+    await pickDay(page);
+    await expect(page.getByTestId("reports-profit-formula")).toContainText(
+      "Profit = Net Revenue (ex-GST) − Expenses − Staff Commissions",
     );
+    const netRevenue = parseRupee(await page.getByTestId("reports-net-revenue").innerText());
+    const expenses = parseRupee(await page.getByTestId("reports-expenses").innerText());
+    const commissions = parseRupee(await page.getByTestId("reports-commissions").innerText());
+    const profit = parseRupee(await page.getByTestId("reports-profit").innerText());
+    expect(netRevenue).toBeGreaterThan(0);
+    expect(expenses).toBeGreaterThanOrEqual(expenseAmount);
+    expect(profit).toBe(netRevenue - expenses - commissions);
+    await expect(page.getByText("Rent").first()).toBeVisible();
   });
 });
 

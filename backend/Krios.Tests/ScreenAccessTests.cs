@@ -79,6 +79,8 @@ public class ScreenAccessTests
         Assert.False(ScreenAccess.Allows(profile, "Organization", "Save"));
         Assert.True(ScreenAccess.Allows(profile, "Customer", "Select"));
         Assert.True(ScreenAccess.Allows(profile, "Invoice", "Select"));
+        Assert.False(ScreenAccess.Allows(profile, "Expense", "Select"));
+        Assert.False(ScreenAccess.Allows(profile, "Report", "GetSummary"));
         Assert.True(ScreenAccess.Allows(profile, "Organization", "Select"));
         Assert.True(ScreenAccess.ShouldClampLocation(profile, "Customer"));
         Assert.True(ScreenAccess.ShouldClampLocation(profile, "Invoice"));
@@ -95,6 +97,21 @@ public class ScreenAccessTests
         Assert.False(ScreenAccess.ShouldClampLocation(profile, "Invoice"));
         Assert.True(ScreenAccess.Allows(profile, "Role", "Save"));
         Assert.True(ScreenAccess.Allows(profile, "Payroll", "Update"));
+        Assert.True(ScreenAccess.Allows(profile, "Expense", "Save"));
+        Assert.True(ScreenAccess.Allows(profile, "Report", "GetSummary"));
+    }
+
+    [Fact]
+    public void OutletManagerMayRecordExpensesAndReadProfit()
+    {
+        var paths = string.Join(",", ScreenAccess.OutletManagerPaths);
+        var profile = new AccessProfile { View = paths, Edit = paths, LocationId = 8, RoleCode = "STAFF" };
+        Assert.Contains("/expenses", ScreenAccess.OutletManagerPaths);
+        Assert.True(ScreenAccess.Allows(profile, "Expense", "Select"));
+        Assert.True(ScreenAccess.Allows(profile, "Expense", "Save"));
+        Assert.True(ScreenAccess.Allows(profile, "Report", "GetSummary"));
+        Assert.True(ScreenAccess.ShouldClampLocation(profile, "Expense"));
+        Assert.True(ScreenAccess.ShouldClampLocation(profile, "Report"));
     }
 
     [Fact]

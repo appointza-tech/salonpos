@@ -28,7 +28,7 @@ export function collectionKeysForPath(pathname: string): string[] {
     return ["appointments", "customers", "invoices", "qrCheckins", "feedback", "inventory", "stockMovements"];
   }
   if (base === "/reports") {
-    return ["invoices", "feedback", "commissions", "staff"];
+    return ["invoices", "feedback", "commissions", "staff", "expenses"];
   }
   if (base === "/prize-wheel") {
     return ["wheelSegments", "scratchPrizes", "loyalty"];
