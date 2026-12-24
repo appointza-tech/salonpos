@@ -231,27 +231,35 @@ export function AdminDashboard() {
           {[
             { to: "/services", icon: ClipboardList, color: "bg-orange-100 text-orange-600", title: "Service catalogue", text: "Add, edit, or remove services and combos." },
             { to: "/settings", icon: Palette, color: "bg-blue-100 text-blue-600", title: "Change Style", text: "Modify colors, logo, and branding globally." },
-            { to: "/services", icon: Upload, color: "bg-muted text-muted-foreground", title: "Import services", text: "Copy services from another outlet into this one." },
+            { to: "/services", search: { import: "1" as const }, icon: Upload, color: "bg-muted text-muted-foreground", title: "Import services", text: "Copy services from another outlet into this one." },
             { to: "/loyalty", icon: QrCode, color: "bg-violet-100 text-violet-700", title: "Loyalty & QR", text: "Programs, wheel prizes, and outlet QR codes." },
             { to: "/campaigns", icon: MessageCircle, color: "bg-emerald-100 text-emerald-700", title: "WhatsApp campaigns", text: "Reminders and offers via WhatsApp.", badge: waOn ? "ON" : "OFF" },
-          ].map((action) => (
-            <Link
-              key={action.title}
-              to={action.to}
-              className="relative rounded-xl border border-border p-4 transition-colors hover:bg-accent"
-            >
-              {"badge" in action && action.badge && (
-                <Badge variant="secondary" className="absolute top-3 right-3 text-[10px]">
-                  {action.badge}
-                </Badge>
-              )}
-              <span className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}>
-                <action.icon className="size-4" />
-              </span>
-              <p className="mt-3 text-sm font-semibold">{action.title}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{action.text}</p>
-            </Link>
-          ))}
+          ].map((action) => {
+            const body = (
+              <>
+                {"badge" in action && action.badge && (
+                  <Badge variant="secondary" className="absolute top-3 right-3 text-[10px]">
+                    {action.badge}
+                  </Badge>
+                )}
+                <span className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}>
+                  <action.icon className="size-4" />
+                </span>
+                <p className="mt-3 text-sm font-semibold">{action.title}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{action.text}</p>
+              </>
+            );
+            const className = "relative rounded-xl border border-border p-4 transition-colors hover:bg-accent";
+            return "search" in action ? (
+              <Link key={action.title} to={action.to} search={action.search} className={className}>
+                {body}
+              </Link>
+            ) : (
+              <Link key={action.title} to={action.to} className={className}>
+                {body}
+              </Link>
+            );
+          })}
         </div>
       </section>
 
