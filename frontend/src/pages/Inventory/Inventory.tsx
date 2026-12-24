@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -153,6 +153,10 @@ function MovementLedger() {
   const { view } = useListView();
   const stock = useStockService({ prefetchRemaining: true });
   const { rows: customers } = useCollection("customers");
+  const { reloadCollections } = useData();
+  useEffect(() => {
+    void reloadCollections(["inventory", "stockMovements"]);
+  }, [reloadCollections]);
   const nameOf = (id: string) => {
     if (!id) return "—";
     return String(customers.find((c) => String(c.id) === id)?.["name"] ?? id);

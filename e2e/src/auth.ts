@@ -72,11 +72,13 @@ async function forceEnglish(page: Page) {
 }
 
 export async function signOut(page: Page) {
-  const button = page.getByRole("button", { name: "Sign out" });
-  if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+  const signOutButton = page.getByRole("button", { name: "Sign out" });
+  if (!(await signOutButton.isVisible())) {
+    const openNav = page.getByRole("button", { name: "Open navigation" });
+    if (await openNav.isVisible()) await openNav.click();
   }
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(signOutButton).toBeVisible();
+  await signOutButton.click();
   await expect(page).toHaveURL(/\/$/);
 }
 

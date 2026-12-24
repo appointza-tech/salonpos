@@ -80,9 +80,10 @@ public class ScreenAccessTests
         Assert.True(ScreenAccess.Allows(profile, "Customer", "Select"));
         Assert.True(ScreenAccess.Allows(profile, "Invoice", "Select"));
         Assert.True(ScreenAccess.Allows(profile, "Organization", "Select"));
-        Assert.False(ScreenAccess.ShouldClampLocation(profile, "Customer"));
+        Assert.True(ScreenAccess.ShouldClampLocation(profile, "Customer"));
         Assert.True(ScreenAccess.ShouldClampLocation(profile, "Invoice"));
         Assert.True(ScreenAccess.ShouldClampLocation(profile, "Service"));
+        Assert.True(ScreenAccess.ShouldClampLocation(profile, "StockMovement"));
         Assert.False(ScreenAccess.ShouldClampLocation(profile, "Role"));
     }
 

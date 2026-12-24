@@ -88,7 +88,7 @@ Workers stay at 1. The suite shares one organisation, so revenue and role-count 
 | Spec | Scenario |
 | --- | --- |
 | `auth` | Login, logout, wrong password. |
-| `customers` | Same phone allowed at outlet B, rejected again at outlet A. |
+| `customers` | A newly created customer appears immediately, stays scoped to the active outlet, and the same phone is rejected again in the organisation. |
 | `appointments` | Customer dropdown is populated, create, status change. |
 | `memberships` | Create a plan, member dropdown shows the customer, the members list shows the name. |
 | `pos-billing` | Two services (₹400 at GST 0% and ₹200 at 5%), stylist, UPI. GST 0% falls back to the salon default. Points follow `bussines.md`: `floor(taxable / earn unit) * points per unit` only when taxable is at least the minimum. The ₹600 taxable total expects the seeded program (₹100 → 1 pt, minimum ₹500) or any program for which ₹600 qualifies. Then: invoice, customer profile (invoice, ledger, visit), loyalty ledger Earn row, commissions, proportional service revenue, stylist revenue (`baseAmount`), and dashboard day revenue matches Reports. |

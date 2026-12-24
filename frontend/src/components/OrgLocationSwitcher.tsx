@@ -3,17 +3,14 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
-import { splitPaths } from "@/pages/Roles/permissions";
 import { useTenant } from "@/tenant";
+import { locksToAssignedOutlet } from "@/outlet-scope";
 
 export function OrgLocationSwitcher({ compact = false, dense = false }: { compact?: boolean; dense?: boolean }) {
   const { user } = useAuth();
   const { tenants, org, location, locationId, setOrgId, setLocationId, scopeLabel } = useTenant();
   const lockOrg = Boolean(user && user.role !== "SUPER_ADMIN" && String(user.orgId));
-  const paths = user?.viewPaths ? splitPaths(user.viewPaths) : null;
-  const canAllOutlets = user?.role === "SUPER_ADMIN" || paths === "all" || (paths == null && user?.role === "ADMIN");
-  const assignedOutlet = Boolean(user?.locationId && String(user.locationId) !== "0");
-  const lockLocation = !canAllOutlets && assignedOutlet;
+  const lockLocation = locksToAssignedOutlet(user);
 
   return (
     <div className={compact ? "flex flex-col gap-2" : "flex min-w-0 flex-1 flex-wrap items-center gap-2"}>

@@ -46,12 +46,14 @@ test.describe("staff", () => {
 
     await tableView(page);
     const row = page.getByRole("row", { name: new RegExp(staff) });
-    await expect(row).toContainText("Pending");
+    await expect(row.getByRole("combobox").filter({ hasText: "Pending" })).toBeVisible();
     await row.getByRole("button", { name: /^Edit / }).click();
     const edit = page.getByRole("dialog");
     await pickOption(page, edit.locator("#status"), "Approved");
     await submitDialog(edit, "Save changes");
-    await expect(page.getByRole("row", { name: new RegExp(staff) })).toContainText("Approved");
+    await expect(
+      page.getByRole("row", { name: new RegExp(staff) }).getByRole("combobox").filter({ hasText: "Approved" }),
+    ).toBeVisible();
 
     await page.goto("/attendance");
     await selectHeaderOutlet(page, outlet);

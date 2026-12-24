@@ -56,11 +56,13 @@ export async function outletNames(page: Page) {
 
 export async function selectHeaderOutlet(page: Page, name: string) {
   const locked = page.getByLabel("Location (assigned)");
+  const switcher = page.getByLabel("Select location");
+  await expect(locked.or(switcher).first()).toBeVisible();
   if (await locked.count()) {
     await expect(locked).toHaveValue(new RegExp(escapeRegExp(name)));
     return;
   }
-  await pickOption(page, page.getByLabel("Select location"), new RegExp(escapeRegExp(name)));
+  await pickOption(page, switcher, new RegExp(escapeRegExp(name)));
 }
 
 export async function ensureTwoOutlets(page: Page, prefix: string) {
@@ -107,6 +109,8 @@ export async function createCustomer(page: Page, input: { name: string; phone: s
   const whatsapp = dialog.getByRole("checkbox", { name: "This is a WhatsApp number" });
   if (await whatsapp.isChecked()) await whatsapp.uncheck();
   await submitDialog(dialog, "Create customer");
+  await selectHeaderOutlet(page, input.outlet);
+  await page.getByPlaceholder("Search customers…").fill(input.name);
   await expect(page.getByRole("link", { name: input.name }).first()).toBeVisible();
 }
 
@@ -116,19 +120,19 @@ export async function createService(
 ) {
   await gotoApp(page, "/services");
   await selectHeaderOutlet(page, input.outlet);
-  const dialog = await openCreate(page, "Create Service Catalogue");
+  const dialog = await openCreate(page, "Create service");
   await pickOption(page, dialog.locator("#type"), "Single");
   await dialog.getByLabel("Service name").fill(input.name);
   await pickOption(page, dialog.locator("#category"), "Hair");
   await dialog.getByLabel("Duration (min)").fill(String(input.duration ?? 30));
-  await dialog.getByLabel("Price").fill(String(input.price));
-  await pickOption(page, dialog.locator("#gstRate"), input.gst);
+  await dialog.getByLabel(/Price/).fill(String(input.price));
+  await expect(dialog.locator("#gstRate")).toHaveCount(0);
   await dialog.getByLabel("Commission %").fill("10");
   await pickOption(page, dialog.locator("#active"), "Yes");
   if (await dialog.getByTestId("crud-location").count()) {
     await pickOption(page, dialog.getByTestId("crud-location"), new RegExp(escapeRegExp(input.outlet)));
   }
-  await submitDialog(dialog, "Create Service Catalogue");
+  await submitDialog(dialog, "Create service");
 }
 
 export async function createStaff(page: Page, input: { name: string; phone: string; outlet: string; email?: string; role?: string }) {
@@ -139,12 +143,19 @@ export async function createStaff(page: Page, input: { name: string; phone: stri
   await pickOption(page, dialog.locator("#role"), input.role ?? "Senior Stylist");
   await dialog.getByLabel("Phone").fill(input.phone);
   if (input.email) await dialog.getByLabel("Email").fill(input.email);
+  await dialog.getByLabel("Password").fill("E2ePass1");
   await pickOption(page, dialog.locator("#status"), "Active");
   if (await dialog.getByTestId("crud-location").count()) {
     await pickOption(page, dialog.getByTestId("crud-location"), new RegExp(escapeRegExp(input.outlet)));
   }
   await submitDialog(dialog, "Create Staff");
-  await expect(page.getByText(input.name).first()).toBeVisible();
+  await expectNamedValue(page, input.name);
+}
+
+export async function expectNamedValue(page: Page, name: string) {
+  const text = page.getByText(name).first();
+  const input = page.locator(`input[value="${cssAttr(name)}"]`).first();
+  await expect(text.or(input)).toBeVisible();
 }
 
 export async function addCatalogueItem(page: Page, tab: "services" | "products", name: string) {

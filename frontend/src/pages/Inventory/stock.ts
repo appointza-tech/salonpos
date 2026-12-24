@@ -44,7 +44,7 @@ export {
 export type { StockType, InventoryMissingProduct };
 
 export function useStockService() {
-  const { allRows, create, update, orgId, reload } = useData();
+  const { allRows, create, update, orgId, reloadCollections } = useData();
   const { locationId } = useTenant();
   const [remainingMap, setRemainingMap] = useState<Record<string, number>>({});
   const [remainingLoading, setRemainingLoading] = useState(false);
@@ -154,14 +154,14 @@ export function useStockService() {
           date: new Date().toISOString().slice(0, 10),
         });
         if (!res.ok) return { ok: false as const, error: res.errorMessage || "Could not adjust stock" };
-        await reload();
+        await reloadCollections(["inventory", "stockMovements"]);
         await refreshRemaining();
         return { ok: true as const, remainingAfter: res.remainingAfter };
       } catch (e) {
         return { ok: false as const, error: e instanceof Error ? e.message : "Could not adjust stock" };
       }
     },
-    [oid, effLocation, reload, refreshRemaining],
+    [oid, effLocation, reloadCollections, refreshRemaining],
   );
 
   const wastage = useCallback(

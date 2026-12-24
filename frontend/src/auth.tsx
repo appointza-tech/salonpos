@@ -210,7 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: normalizedRole,
         ...(profile?.language ? { language: profile.language } : {}),
         ...(profile?.staffId ? { staffId: profile.staffId } : {}),
-        ...(profile?.locationId ? { locationId: profile.locationId } : {}),
+        ...(profile && Number(profile.locationId) > 0 ? { locationId: profile.locationId } : {}),
         ...(normalizedRole === "SUPER_ADMIN"
           ? {
               roleName: profile?.roleName || "Super Admin",

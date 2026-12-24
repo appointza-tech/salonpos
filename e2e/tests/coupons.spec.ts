@@ -39,7 +39,7 @@ test.describe("coupons", () => {
     await again.locator("#coupon-title").fill(second);
     await again.locator("#coupon-code").fill(code);
     await again.getByRole("button", { name: "Create coupon" }).click();
-    await expect(page.locator("[data-sonner-toast]")).toContainText(/already used/i);
+    await expect(page.locator("[data-sonner-toast]").filter({ hasText: /already used/i })).toBeVisible();
     await expect(again).toBeVisible();
     await again.getByRole("button", { name: "Cancel" }).click();
 

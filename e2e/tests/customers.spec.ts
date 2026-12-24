@@ -12,17 +12,24 @@ test.describe("customers", () => {
   let outletA = "";
   let outletB = "";
 
-  test("same phone is one customer for the organisation at every outlet", async ({ page }) => {
+  test("a new customer appears immediately and stays scoped to the active outlet", async ({ page }) => {
     const outlets = await ensureTwoOutlets(page, prefix);
     outletA = outlets.a;
     outletB = outlets.b;
 
     await createCustomer(page, { name: nameA, phone, outlet: outletA });
     await selectHeaderOutlet(page, outletA);
+    await page.getByPlaceholder("Search customers…").fill(nameA);
     await expect(page.getByRole("link", { name: nameA })).toBeVisible();
 
     await selectHeaderOutlet(page, outletB);
+    await page.getByPlaceholder("Search customers…").fill(nameA);
+    await expect(page.getByRole("link", { name: nameA })).toHaveCount(0);
+
+    await selectHeaderOutlet(page, "All locations");
+    await page.getByPlaceholder("Search customers…").fill(nameA);
     await expect(page.getByRole("link", { name: nameA })).toBeVisible();
+    await selectHeaderOutlet(page, outletA);
 
     await page.getByRole("button", { name: "Create customer" }).click();
     const dialog = page.getByRole("dialog");

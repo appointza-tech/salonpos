@@ -223,7 +223,7 @@ export function Page() {
             if (!Number.isFinite(price) || price <= 0) return "Plan price must be greater than zero.";
             return null;
           }}
-          newButtonLabel="Create plan"
+          newButtonLabel="Create Membership plan"
           inlineEditable={["status", "price"]}
           renderFormField={(field, editing, setEditing) => {
             if (field.name === "includedMatch") {
