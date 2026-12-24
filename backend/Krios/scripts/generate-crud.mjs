@@ -248,6 +248,38 @@ function emitService(entity, table, fields, hasStatus, searchField, types) {
             entity.updatedby = requeststate.usercontext.id > 0 ? requeststate.usercontext.id.ToString() : entity.updatedby;`
     : "";
 
+  const csharpTypes = new Set(fields.map(([k, ts]) => csharpType(k, ts)));
+  const readHelpers = [
+    `        private static long ReadLong(DbDataReader reader, string column)
+        {
+            var value = reader[column];
+            return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+        }`,
+    csharpTypes.has("decimal")
+      ? `        private static decimal ReadDecimal(DbDataReader reader, string column)
+        {
+            var value = reader[column];
+            return value == DBNull.Value ? 0 : Convert.ToDecimal(value);
+        }`
+      : "",
+    csharpTypes.has("DateTime?")
+      ? `        private static DateTime? ReadDate(DbDataReader reader, string column)
+        {
+            var value = reader[column];
+            return value == DBNull.Value ? null : Convert.ToDateTime(value);
+        }`
+      : "",
+    csharpTypes.has("bool")
+      ? `        private static bool ReadBool(DbDataReader reader, string column)
+        {
+            var value = reader[column];
+            return value != DBNull.Value && Convert.ToBoolean(value);
+        }`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
   return `using Krios.Models.Krios;
 using Krios.Utils;
 using System.Data.Common;
@@ -403,29 +435,7 @@ ${fields.filter(([k]) => k !== "id").map(([k, ts]) => {
 }).join("\n")}
         }
 
-        private static long ReadLong(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value == DBNull.Value ? 0 : Convert.ToInt64(value);
-        }
-
-        private static decimal ReadDecimal(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value == DBNull.Value ? 0 : Convert.ToDecimal(value);
-        }
-
-        private static DateTime? ReadDate(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value == DBNull.Value ? null : Convert.ToDateTime(value);
-        }
-
-        private static bool ReadBool(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value != DBNull.Value && Convert.ToBoolean(value);
-        }
+${readHelpers}
     }
 }
 `;

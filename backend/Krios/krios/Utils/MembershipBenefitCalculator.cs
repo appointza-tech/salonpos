@@ -54,20 +54,6 @@ namespace Krios.Utils
             return (long)Math.Round(total, 0);
         }
 
-        private static string RuleValue(Membership mem, MembershipPlan? plan, string key)
-        {
-            if (plan == null) return "";
-            return key switch
-            {
-                "includedLimit" => plan.includedLimit.ToString(),
-                "extraDiscountPct" => plan.extraDiscountPct.ToString(),
-                "retailDiscountPct" => plan.retailDiscountPct.ToString(),
-                "includedMatch" => plan.includedMatch ?? "",
-                "extraDiscountMatch" => plan.extraDiscountMatch ?? "",
-                _ => "",
-            };
-        }
-
         public static decimal CalculateDiscount(
             Membership? mem,
             MembershipPlan? plan,

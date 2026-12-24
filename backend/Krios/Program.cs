@@ -116,7 +116,6 @@ namespace Krios
                 options.CustomSchemaIds(type => type.FullName!.Replace("+", "."));
             });
             builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
-            builder.Services.AddSingleton<AppState>();
             builder.Services.AddScoped<RequestState>();
             AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
             builder.Services.AddScoped<IDbProvider, PostgreSQLProvider>();

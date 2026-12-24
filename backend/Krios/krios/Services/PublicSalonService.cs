@@ -133,8 +133,6 @@ namespace Krios.Services.Krios
     private static bool GuestPrizeActive(string? active) =>
       !string.Equals(active?.Trim(), "No", StringComparison.OrdinalIgnoreCase);
 
-    private static bool GuestPrizeInOrg(long orgKey, long rowOrgId) => rowOrgId == orgKey;
-
   private static bool BootstrapPrizeInOrg(long orgKey, long rowOrgId) =>
       rowOrgId == orgKey || rowOrgId <= 0;
 

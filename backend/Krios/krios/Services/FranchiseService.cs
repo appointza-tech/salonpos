@@ -537,11 +537,6 @@ namespace Krios.Services.Krios
             }
         }
 
-        private static decimal ReadDecimal(DbDataReader reader, string column)
-        {
-            return ReadDecimalSafe(reader, column, 0);
-        }
-
         private static decimal ReadDecimalSafe(DbDataReader reader, string column, decimal fallback)
         {
             try
@@ -559,11 +554,6 @@ namespace Krios.Services.Krios
         {
             var value = reader[column];
             return value == DBNull.Value ? null : Convert.ToDateTime(value);
-        }
-
-        private static bool ReadBool(DbDataReader reader, string column)
-        {
-            return ReadBoolSafe(reader, column, false);
         }
 
         private static bool ReadBoolSafe(DbDataReader reader, string column, bool fallback)

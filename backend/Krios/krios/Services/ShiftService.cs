@@ -215,22 +215,10 @@ namespace Krios.Services.Krios
             return value == DBNull.Value ? 0 : Convert.ToInt64(value);
         }
 
-        private static decimal ReadDecimal(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value == DBNull.Value ? 0 : Convert.ToDecimal(value);
-        }
-
         private static DateTime? ReadDate(DbDataReader reader, string column)
         {
             var value = reader[column];
             return value == DBNull.Value ? null : Convert.ToDateTime(value);
-        }
-
-        private static bool ReadBool(DbDataReader reader, string column)
-        {
-            var value = reader[column];
-            return value != DBNull.Value && Convert.ToBoolean(value);
         }
     }
 }
