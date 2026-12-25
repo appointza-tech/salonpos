@@ -55,9 +55,27 @@ export function leaveDays(fromDate: string, toDate: string) {
   return eachDate(fromDate, toDate).length;
 }
 
+/** Normalize API / input clocks to HH:mm. */
+export function clockTime(value: unknown) {
+  const match = String(value ?? "").match(/(\d{1,2}):(\d{2})/);
+  if (!match) return "";
+  return `${match[1]!.padStart(2, "0")}:${match[2]}`;
+}
+
+function minutesOf(value: string) {
+  const clock = clockTime(value);
+  if (!clock) return null;
+  return toMinutes(clock);
+}
+
+/** Worked or shift length. Checkout before check-in counts as overnight. */
 export function hoursBetween(start: string, end: string) {
-  if (!start || !end) return 0;
-  return Math.max(0, Math.round(((toMinutes(end) - toMinutes(start)) / 60) * 10) / 10);
+  const from = minutesOf(start);
+  const to = minutesOf(end);
+  if (from === null || to === null) return 0;
+  let mins = to - from;
+  if (mins < 0) mins += 24 * 60;
+  return Math.round((mins / 60) * 10) / 10;
 }
 
 export function approvedLeaveOn(leaves: Row[], staffId: EntityId, date: string) {
@@ -77,6 +95,27 @@ export function approvedLeaveOn(leaves: Row[], staffId: EntityId, date: string) 
 
 export function shiftOn(shifts: Row[], staffId: EntityId, date: string) {
   return shifts.find((s) => String(s["staffId"]) === staffId && String(s["date"]) === date) ?? null;
+}
+
+export function shiftsOn(shifts: Row[], staffId: EntityId, date: string) {
+  const day = String(date).slice(0, 10);
+  return shifts.filter((s) => String(s["staffId"]) === String(staffId) && String(s["date"] ?? "").slice(0, 10) === day);
+}
+
+/** Full roster window for the day: earliest start through latest end. */
+export function shiftWindow(shifts: Row[]) {
+  const starts = shifts.map((s) => clockTime(s["startTime"])).filter(Boolean);
+  const ends = shifts.map((s) => clockTime(s["endTime"])).filter(Boolean);
+  if (!starts.length || !ends.length) return { startTime: "", endTime: "", hours: 0 };
+  const startTime = [...starts].sort()[0]!;
+  const overnight = shifts.some((s) => {
+    const start = minutesOf(String(s["startTime"] ?? ""));
+    const end = minutesOf(String(s["endTime"] ?? ""));
+    return start !== null && end !== null && end < start;
+  });
+  const endTime = overnight ? [...ends].sort()[0]! : [...ends].sort().at(-1)!;
+  const hours = shifts.reduce((sum, s) => sum + hoursBetween(String(s["startTime"] ?? ""), String(s["endTime"] ?? "")), 0);
+  return { startTime, endTime, hours };
 }
 
 export function punchOn(punches: Row[], staffId: EntityId, date: string) {
@@ -105,17 +144,20 @@ export function deriveAttendanceDay(input: {
   date: string;
   staff: Row;
   shift: Row | null;
+  shifts?: Row[];
   punch: Row | null;
   leave: Row | null;
   today?: string;
 }): DerivedAttendance {
   const today = input.today ?? new Date().toISOString().slice(0, 10);
   const staffId = String(input.staff.id);
-  const shiftStart = String(input.shift?.["startTime"] ?? "");
-  const shiftEnd = String(input.shift?.["endTime"] ?? "");
-  const checkIn = String(input.punch?.["checkIn"] ?? "");
-  const checkOut = String(input.punch?.["checkOut"] ?? "");
-  const shiftHours = hoursBetween(shiftStart, shiftEnd);
+  const dayShifts = input.shifts?.length ? input.shifts : input.shift ? [input.shift] : [];
+  const window = shiftWindow(dayShifts);
+  const shiftStart = window.startTime;
+  const shiftEnd = window.endTime;
+  const checkIn = clockTime(input.punch?.["checkIn"]);
+  const checkOut = clockTime(input.punch?.["checkOut"]);
+  const shiftHours = window.hours;
   const worked = hoursBetween(checkIn, checkOut);
   let status = "—";
   let remarks = String(input.punch?.["remarks"] ?? "");
@@ -124,8 +166,13 @@ export function deriveAttendanceDay(input: {
     status = "Leave";
     remarks = String(input.leave["type"] ?? "Leave");
   } else if (checkIn) {
-    const late = shiftStart && toMinutes(checkIn) > toMinutes(shiftStart) + LATE_GRACE_MIN;
-    const early = checkOut && shiftEnd && toMinutes(checkOut) < toMinutes(shiftEnd) - EARLY_GRACE_MIN;
+    const late = Boolean(shiftStart && (minutesOf(checkIn) ?? 0) > (minutesOf(shiftStart) ?? 0) + LATE_GRACE_MIN);
+    const early = Boolean(
+      checkOut &&
+        shiftEnd &&
+        (minutesOf(checkOut) ?? 0) < (minutesOf(shiftEnd) ?? 0) - EARLY_GRACE_MIN &&
+        (minutesOf(shiftEnd) ?? 0) >= (minutesOf(shiftStart) ?? 0),
+    );
     if (late) status = "Late";
     else if (early) status = "Early";
     else status = "Present";
@@ -135,7 +182,10 @@ export function deriveAttendanceDay(input: {
     status = "Scheduled";
   }
 
-  const overtime = status === "Leave" || status === "Absent" ? 0 : Math.max(0, Math.round((worked - (shiftHours || STANDARD_DAY_HOURS)) * 10) / 10);
+  const overtime =
+    status === "Leave" || status === "Absent" || !shiftHours
+      ? 0
+      : Math.max(0, Math.round((worked - shiftHours) * 10) / 10);
 
   return {
     date: input.date,
@@ -169,11 +219,12 @@ export function deriveAttendanceRows(opts: {
   for (const person of opts.staff) {
     const id = String(person.id);
     for (const date of eachDate(opts.from, opts.to)) {
-      const shift = shiftOn(opts.shifts, id, date);
+      const dayShifts = shiftsOn(opts.shifts, id, date);
+      const shift = dayShifts[0] ?? null;
       const punch = punchOn(opts.punches, id, date);
       const leave = approvedLeaveOn(opts.leaves, id, date);
       if (!shift && !punch && !leave) continue;
-      rows.push(deriveAttendanceDay({ date, staff: person, shift, punch, leave, today: opts.today }));
+      rows.push(deriveAttendanceDay({ date, staff: person, shift, shifts: dayShifts, punch, leave, today: opts.today }));
     }
   }
   const today = opts.today ?? salonToday();
@@ -185,7 +236,8 @@ export function deriveAttendanceRows(opts: {
         deriveAttendanceDay({
           date: today,
           staff: person,
-          shift: shiftOn(opts.shifts, id, today),
+          shift: shiftsOn(opts.shifts, id, today)[0] ?? null,
+          shifts: shiftsOn(opts.shifts, id, today),
           punch: punchOn(opts.punches, id, today),
           leave: approvedLeaveOn(opts.leaves, id, today),
           today,

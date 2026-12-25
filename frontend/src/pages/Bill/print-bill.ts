@@ -17,6 +17,8 @@ import { withOutletContactFallback } from "@/pages/Settings/bill-contact";
 import { invoiceDiscountTotal } from "@/pages/Reports/sales-analytics";
 import type { Db, Row } from "@/store";
 
+export type BillDiscountLine = { label: string; amount: number };
+
 export type PrintBillInput = {
   settings: BillSettings;
   salonName: string;
@@ -28,7 +30,7 @@ export type PrintBillInput = {
   payment?: string;
   cashReceived?: number;
   /** Manual / membership / coupon / points discounts shown on the receipt. */
-  discountLines?: { label: string; amount: number }[];
+  discountLines?: BillDiscountLine[];
   /** Extra lines after payment (e.g. partner gift to hand over). */
   footerNotes?: string[];
   /** Outlet GST % — exclusive: tax on (subtotal − discounts); inclusive: extract from totals. */
@@ -54,25 +56,128 @@ export function formatBillDate(raw?: string) {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 }
 
-export function linesFromInvoice(row: Row, defaultGst = 5): BillPreviewLine[] {
+function num(value: unknown) {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function parseInvoiceItemPart(part: string) {
+  const priceMatch = part.match(/@(\d+(?:\.\d+)?)\s*$/);
+  const unitPrice = priceMatch ? num(priceMatch[1]) : 0;
+  const rest = part.replace(/@(\d+(?:\.\d+)?)\s*$/, "").trim();
+  const qtyMatch = rest.match(/\s+x(\d+)\s*$/i);
+  const qty = qtyMatch ? Math.max(1, num(qtyMatch[1])) : 1;
+  const name = (qtyMatch ? rest.replace(/\s+x\d+\s*$/i, "") : rest).trim() || "Item";
+  return { name, qty, unitPrice: unitPrice > 0 ? unitPrice : 0 };
+}
+
+/** Pre-discount line gross used on printed bills. */
+export function invoiceLineBase(row: Row, pricesIncludeGst = false) {
+  const subtotal = num(row["subtotal"]);
+  if (subtotal > 0) return subtotal;
+  const total = num(row["total"]);
+  const tax = num(row["tax"]);
+  const discounts = invoiceDiscountTotal(row);
+  if (pricesIncludeGst || tax <= 0) return Math.max(0, total + discounts);
+  return Math.max(0, total - tax + discounts);
+}
+
+export function linesFromInvoice(row: Row, defaultGst = 5, pricesIncludeGst = false): BillPreviewLine[] {
   const gstRate = Number(row["gstRate"] ?? defaultGst);
   const rate = Number.isFinite(gstRate) && gstRate >= 0 ? gstRate : defaultGst;
-  const total = Number(row["total"] ?? 0);
+  const base = invoiceLineBase(row, pricesIncludeGst);
   const raw = String(row["items"] ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  if (!raw.length) return [{ name: "Sale", qty: 1, gstRate: rate, amount: total }];
-  const parsed = raw.map((part) => {
-    const match = part.match(/^(.*)\s+x(\d+)$/i);
-    const qty = match ? Math.max(1, Number(match[2])) : 1;
-    return { name: (match ? match[1] : part).trim() || "Item", qty, gstRate: rate };
-  });
+  if (!raw.length) return [{ name: "Sale", qty: 1, gstRate: rate, amount: base }];
+  const parsed = raw.map((part) => ({ ...parseInvoiceItemPart(part), gstRate: rate }));
+  const priced = parsed.every((l) => l.unitPrice > 0);
+  if (priced) {
+    return parsed.map((l) => ({
+      name: l.name,
+      qty: l.qty,
+      gstRate: l.gstRate,
+      amount: l.unitPrice * l.qty,
+    }));
+  }
   const units = parsed.reduce((s, l) => s + l.qty, 0) || parsed.length;
-  return parsed.map((l) => ({
-    ...l,
-    amount: total * (l.qty / units),
-  }));
+  let allocated = 0;
+  return parsed.map((l, i) => {
+    const amount = i === parsed.length - 1 ? Math.max(0, base - allocated) : base * (l.qty / units);
+    allocated += amount;
+    return { name: l.name, qty: l.qty, gstRate: l.gstRate, amount };
+  });
+}
+
+function impliedInvoiceDiscount(row: Row, pricesIncludeGst = false) {
+  const explicit =
+    num(row["discount"]) +
+    num(row["membershipDiscount"]) +
+    num(row["couponDiscount"]) +
+    num(row["rewardDiscount"]) +
+    num(row["pointsValue"]);
+  if (explicit > 0) return explicit;
+  const subtotal = num(row["subtotal"]);
+  const tax = num(row["tax"]);
+  const total = num(row["total"]);
+  if (subtotal <= 0) return 0;
+  if (pricesIncludeGst || tax <= 0) return Math.max(0, Math.round(subtotal - total));
+  return Math.max(0, Math.round(subtotal + tax - total));
+}
+
+export function discountLinesFromInvoice(row: Row, pricesIncludeGst = false): BillDiscountLine[] {
+  const lines: BillDiscountLine[] = [];
+  const add = (label: string, key: string) => {
+    const n = num(row[key]);
+    if (n > 0) lines.push({ label, amount: n });
+  };
+  add("Discount", "discount");
+  add("Membership", "membershipDiscount");
+  add("Rewards", "rewardDiscount");
+  add("Coupon", "couponDiscount");
+  add("Points redeemed", "pointsValue");
+  if (!lines.length) {
+    const total = impliedInvoiceDiscount(row, pricesIncludeGst);
+    if (total > 0) lines.push({ label: "Discount", amount: total });
+  }
+  return lines;
+}
+
+export function checkoutDiscountLines(
+  quote: {
+    membershipDiscount: number;
+    otherDiscount: number;
+    rewardDiscount: number;
+    rewardLines?: BillDiscountLine[];
+    couponDiscount: number;
+    couponLines?: { code?: string; title?: string; label?: string; amount: number }[];
+    loyaltyValue: number;
+  },
+  invoice?: Row | null,
+  manualDiscount = 0,
+): BillDiscountLine[] {
+  const membership = Math.max(num(invoice?.["membershipDiscount"]), quote.membershipDiscount);
+  const manual = Math.max(num(invoice?.["discount"]), quote.otherDiscount, manualDiscount);
+  const rewardDiscount = Math.max(num(invoice?.["rewardDiscount"]), quote.rewardDiscount);
+  const couponDiscount = Math.max(num(invoice?.["couponDiscount"]), quote.couponDiscount);
+  const points = Math.max(num(invoice?.["pointsValue"]), quote.loyaltyValue);
+  const lines: BillDiscountLine[] = [];
+  if (membership > 0) lines.push({ label: "Membership", amount: membership });
+  if (manual > 0) lines.push({ label: "Discount", amount: manual });
+  const rewardLines = (quote.rewardLines ?? []).filter((l) => num(l.amount) > 0);
+  if (rewardLines.length) lines.push(...rewardLines.map((l) => ({ label: l.label || "Rewards", amount: num(l.amount) })));
+  else if (rewardDiscount > 0) lines.push({ label: "Rewards", amount: rewardDiscount });
+  const couponLines = (quote.couponLines ?? [])
+    .filter((l) => num(l.amount) > 0)
+    .map((l) => ({
+      label: l.label || l.title || (l.code ? `Coupon (${l.code})` : "Coupon"),
+      amount: num(l.amount),
+    }));
+  if (couponLines.length) lines.push(...couponLines);
+  else if (couponDiscount > 0) lines.push({ label: "Coupon", amount: couponDiscount });
+  if (points > 0) lines.push({ label: "Points redeemed", amount: points });
+  return lines;
 }
 
 function htmlIf(condition: unknown, html: string) {
@@ -102,7 +207,7 @@ function receiptHeaderHtml(input: PrintBillInput, name: string, cityLine: string
   return `${htmlIf(logo, `<img src="${escapeHtml(logo)}" alt="" />`)}${body}${gstLine}`;
 }
 
-function receiptHtml(input: PrintBillInput) {
+export function buildReceiptHtml(input: PrintBillInput) {
   const chargesGst = outletChargesGst(input.settings);
   const gstRate = chargesGst
     ? Number(input.gstRate ?? input.lines[0]?.gstRate ?? input.settings.defaultGstRate) || 5
@@ -124,7 +229,8 @@ function receiptHtml(input: PrintBillInput) {
       (gstRate > 0 && (outletPricesIncludeGst(input.settings) || Boolean(input.settings.pricesIncludeGst))));
   const gst = includeGst ? gstInclusive(afterDiscounts, gstRate) : gstExclusive(afterDiscounts, gstRate);
   const taxable = gst.taxable;
-  const total = includeGst || !chargesGst ? afterDiscounts : gst.total;
+  const exclusiveTotal = gstExclusive(afterDiscounts, gstRate).total;
+  const total = includeGst || !chargesGst ? afterDiscounts : exclusiveTotal;
   const paid = input.cashReceived ?? total;
   const balance = Math.max(0, total - paid);
   const showGstSplit = chargesGst && gstRate > 0 && input.settings.showGstSplit !== false;
@@ -151,15 +257,23 @@ function receiptHtml(input: PrintBillInput) {
   const discountRows = discounts
     .map(
       (d) =>
-        `<tr><td colspan="${chargesGst ? 4 : 3}">${escapeHtml(d.label)}</td><td class="r">-${money2(d.amount)}</td></tr>`,
+        `<tr><td colspan="${chargesGst ? 4 : 3}">${escapeHtml(d.label || "Discount")}</td><td class="r">-${money2(d.amount)}</td></tr>`,
     )
     .join("");
 
   const headerHtml = receiptHeaderHtml(input, name, cityLine, logo);
 
+  const discountTotalRows = discounts
+    .map(
+      (d) =>
+        `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(d.label || "Discount")}</span><span>-${money2(d.amount)}</span></div>`,
+    )
+    .join("");
+
   const totalsBlock = `<div style="margin-top:6px;font-size:11px;">
     <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${money2(subtotal)}</span></div>
-    ${discountTotal > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${money2(discountTotal)}</span></div>` : ""}
+    ${discountTotalRows}
+    ${discountTotal > 0 && discounts.length > 1 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${money2(discountTotal)}</span></div>` : ""}
     <div style="display:flex;justify-content:space-between;"><span>Taxable</span><span>${money2(taxable)}</span></div>
     ${chargesGst && gstRate > 0 ? `<div style="display:flex;justify-content:space-between;"><span>${gstLabel}</span><span>${money2(gst.tax)}</span></div>` : ""}
   </div>`;
@@ -282,7 +396,7 @@ export function finishPrintJob(job: PrintJob, input: PrintBillInput): boolean {
   const { iframe, win } = job;
   try {
     win.document.open();
-    win.document.write(receiptHtml(input));
+    win.document.write(buildReceiptHtml(input));
     win.document.close();
   } catch {
     cancelPrintJob(job);
@@ -339,24 +453,6 @@ export function printSalonBill(input: PrintBillInput): boolean {
   return finishPrintJob(job, input);
 }
 
-function discountLinesFromInvoice(row: Row) {
-  const lines: { label: string; amount: number }[] = [];
-  const add = (label: string, key: string) => {
-    const n = Number(row[key] ?? 0);
-    if (n > 0) lines.push({ label, amount: n });
-  };
-  add("Discount", "discount");
-  add("Membership", "membershipDiscount");
-  add("Rewards", "rewardDiscount");
-  add("Coupon", "couponDiscount");
-  add("Points redeemed", "pointsValue");
-  if (!lines.length) {
-    const total = invoiceDiscountTotal(row);
-    if (total > 0) lines.push({ label: "Discount", amount: total });
-  }
-  return lines;
-}
-
 export function printInvoiceRow(
   row: Row,
   settings: BillSettings,
@@ -365,17 +461,21 @@ export function printInvoiceRow(
   db?: Db,
 ): boolean {
   const footerNotes = db ? claimedRewardFooterNotes(db, row.id, settings) : undefined;
+  const pricesIncludeGst = outletPricesIncludeGst(settings);
+  const gstRate = Number(row["gstRate"] ?? settings.defaultGstRate) || settings.defaultGstRate;
   return printSalonBill({
     settings,
     salonName,
-    logo,
     billNo: invoiceDisplayId(row.id, settings.invoicePrefix),
     date: formatBillDate(String(row["date"] ?? "")),
-    lines: linesFromInvoice(row, settings.defaultGstRate),
+    lines: linesFromInvoice(row, settings.defaultGstRate, pricesIncludeGst),
     payment: String(row["payment"] || "Cash"),
     cashReceived: Number(row["total"] ?? 0),
-    discountLines: discountLinesFromInvoice(row),
-    footerNotes,
+    discountLines: discountLinesFromInvoice(row, pricesIncludeGst),
+    gstRate,
+    pricesIncludeGst,
+    ...(logo ? { logo } : {}),
+    ...(footerNotes?.length ? { footerNotes } : {}),
   });
 }
 
@@ -387,7 +487,11 @@ export function printStoredInvoice(
   const locId = String(row["locationId"] ?? "0");
   const settings = withOutletContactFallback(
     mergeFranchiseGstin(readBillSettingsForOutlet(ctx.orgRow, ctx.orgId, locId), ctx.db?.["franchises"], locId),
-    { franchises: ctx.db?.["franchises"], locations: ctx.db?.["locations"], locationId: locId },
+    {
+      locationId: locId,
+      ...(ctx.db?.["franchises"] ? { franchises: ctx.db["franchises"] } : {}),
+      ...(ctx.db?.["locations"] ? { locations: ctx.db["locations"] } : {}),
+    },
   );
   const ok = printInvoiceRow(row, settings, ctx.salonName, ctx.logo, ctx.db);
   if (ok) return true;

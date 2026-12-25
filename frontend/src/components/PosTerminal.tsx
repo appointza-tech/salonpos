@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { Search, UserCheck, Plus, Minus, Trash2, Receipt, Send, X, CalendarCheck, CreditCard, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { ServiceThumb } from "@/components/ServiceThumb";
@@ -58,6 +57,7 @@ import {
   formatBillDate,
   printSalonBill,
   printStoredInvoice,
+  checkoutDiscountLines,
   type PrintBillInput,
 } from "@/pages/Bill/print-bill";
 import { rowsAtLocation, servicesAtOutlet } from "@/pages/Book/booking";
@@ -221,6 +221,30 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     return true;
   }
 
+  function pickPhoneCandidate(c: Row) {
+    setLookupStatus("loading");
+    setPhoneCandidates([]);
+    void customerService
+      .lookupAtPos({
+        orgId: Number(org.orgId),
+        locationId: locationId === "all" ? 0 : Number(locationId) || 0,
+        customerId: Number(c.id) || 0,
+        phone: normalizePhone(String(c["phone"] ?? "")),
+      })
+      .then((res) => {
+        if (!applyLookup(res)) {
+          setCustomer(c);
+          setPhone(normalizePhone(String(c["phone"] ?? "")));
+          setLookupStatus("found");
+        }
+      })
+      .catch(() => {
+        setCustomer(c);
+        setPhone(normalizePhone(String(c["phone"] ?? "")));
+        setLookupStatus("found");
+      });
+  }
+
   useEffect(() => {
     if (!prefill) return;
     const oid = Number(org.orgId);
@@ -292,7 +316,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         allRows["customers"] ?? [],
         digits,
         oid,
-        8,
+        20,
         locationId === "all" ? undefined : locationId,
         customerSharingOf(orgRow),
       );
@@ -308,6 +332,12 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           const byId = new Map<string, Row>();
           for (const row of [...localHits, ...apiChoices]) byId.set(String(row.id), row);
           const choices = [...byId.values()];
+          // Partial number: never auto-select the first match — cashier picks from the dropdown.
+          if (digits.length < 10) {
+            setPhoneCandidates(choices);
+            setLookupStatus(choices.length > 0 ? "choices" : "idle");
+            return;
+          }
           if (res.customer && (!res.errorMessage || choices.length <= 1)) {
             setPhoneCandidates([]);
             applyCache((prev) => mergePosLookup(prev, res));
@@ -342,10 +372,15 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
             return;
           }
           setPhoneCandidates([]);
-          setLookupStatus(digits.length >= 10 ? "missing" : "idle");
+          setLookupStatus("missing");
         })
         .catch(() => {
           if (cancelled) return;
+          if (digits.length < 10) {
+            setPhoneCandidates(localHits);
+            setLookupStatus(localHits.length > 0 ? "choices" : "idle");
+            return;
+          }
           if (localHits.length === 1) {
             setCustomer(localHits[0]);
             setPhone(normalizePhone(String(localHits[0]["phone"] ?? digits)));
@@ -357,7 +392,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
             setLookupStatus("choices");
             return;
           }
-          setLookupStatus(digits.length >= 10 ? "missing" : "idle");
+          setLookupStatus("missing");
         });
     }, 280);
     return () => {
@@ -795,13 +830,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       }
       const { invoice, earned, pointsAfter } = result;
       const partnerLine = partnerGiftReceiptLine();
-      const discountLines = [
-        quote.membershipDiscount > 0 ? { label: "Membership", amount: quote.membershipDiscount } : null,
-        quote.otherDiscount > 0 ? { label: "Discount", amount: quote.otherDiscount } : null,
-        ...(quote.rewardLines ?? []).map((l) => ({ label: l.label, amount: l.amount })),
-        ...(quote.couponLines ?? []).map((l) => ({ label: l.label, amount: l.amount })),
-        quote.loyaltyValue > 0 ? { label: "Loyalty points", amount: quote.loyaltyValue } : null,
-      ].filter((x): x is { label: string; amount: number } => Boolean(x && x.amount > 0));
+      const discountLines = checkoutDiscountLines(quote, invoice, discount);
       const payload: PrintBillInput = {
         settings: billSettings,
         salonName: org.name,
@@ -818,9 +847,9 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         payment,
         cashReceived: totals.total,
         discountLines,
-        footerNotes: partnerLine ? [partnerLine] : undefined,
         gstRate: outletGstRate,
         pricesIncludeGst,
+        ...(partnerLine ? { footerNotes: [partnerLine] } : {}),
       };
       lastPrintRef.current = payload;
       const lastSnapshot: LastPosBill = {
@@ -892,7 +921,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
   }, [needsOutlet]);
 
   return (
-    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    <div className="grid min-w-0 gap-3 lg:h-[calc(100dvh-5.25rem)] lg:grid-cols-[minmax(0,1.75fr)_minmax(18rem,0.95fr)] lg:overflow-hidden">
       <Dialog
         open={needsOutlet}
         onOpenChange={(open) => {
@@ -942,19 +971,164 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <div className="min-w-0 space-y-6">
-        <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
-          <Label className="mb-2 block text-xs tracking-wide uppercase">{t("1 · Find customer by phone")}</Label>
+      <div className="scrollbar-none min-w-0 space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
+        <section className="rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-2.5">
+            <div className="flex gap-1 rounded-lg bg-muted p-1">
+              {(["services", "products"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  data-testid={`pos-tab-${k}`}
+                  onClick={() => setTab(k)}
+                  className={`rounded-md px-3 py-1.5 text-sm capitalize ${tab === k ? "bg-card shadow-sm" : "text-muted-foreground"}`}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full max-w-xs">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={serviceQuery}
+                onChange={(e) => setServiceQuery(e.target.value)}
+                placeholder={`Search ${tab}…`}
+                className="pl-9"
+              />
+            </div>
+          </div>
+          <div className="grid gap-2 p-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {catalogue.length === 0 ? (
+              <div className="sm:col-span-2 xl:col-span-3 2xl:col-span-4 py-6 text-center">
+                {serviceQuery.trim() ? (
+                  <p className="text-sm text-muted-foreground">No matches — try a different search.</p>
+                ) : needsOutlet || !posBillOutletId || posBillOutletId === "0" ? (
+                  <>
+                    <p className="text-sm font-medium text-foreground">Waiting for outlet</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Choose a location in the popup to load this outlet’s services and GST.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No services for this outlet yet. Create them under Services and assign this location.
+                  </p>
+                )}
+              </div>
+            ) : (
+              catalogue.map((s) => (
+                <button
+                  key={String(s.id)}
+                  type="button"
+                  data-testid="pos-catalogue-item"
+                  data-item-name={String(s["name"] ?? "")}
+                  onClick={() => addLine(s, tab === "services" ? "service" : "product")}
+                  className="rounded-lg border border-border p-2 text-left transition-colors hover:border-primary hover:bg-accent"
+                >
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    {tab === "services" ? <ServiceThumb imageId={s["imageId"]} name={String(s["name"])} size={28} /> : null}
+                    {String(s["name"])}
+                    {tab === "services" && String(s["type"]) === "Combo" ? (
+                      <span className="ml-2 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                        Combo
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {tab === "services"
+                      ? `${String(s["category"])} · ${Number(s["duration"] ?? 0)} min`
+                      : `${String(s["brand"] ?? "")} · ${stock.remaining(String(s.id))} remaining`}
+                  </p>
+                  {tab === "services" &&
+                    recipesForService(String(s.id), stock.services, stock.recipes).map((n) => {
+                      const have = stock.remaining(n.skuId);
+                      const name = String(stock.skus.find((x) => String(x.id) === n.skuId)?.["name"] ?? n.skuId);
+                      const short = have < n.quantity;
+                      return (
+                        <p key={n.skuId} className={`mt-1 text-[11px] ${short ? "text-destructive" : "text-muted-foreground"}`}>
+                          {short ? "Missing: " : "Needs: "}
+                          {name} ×{n.quantity}
+                          {short ? ` (have ${have})` : ""}
+                        </p>
+                      );
+                    })}
+                  <p className="mt-1 text-sm font-semibold text-primary">
+                    {tab === "products" && Number(s["sellPrice"] ?? 0) === 0
+                      ? "Use on customer"
+                      : money(Number(tab === "services" ? (s["price"] ?? 0) : (s["sellPrice"] ?? 0)))}
+                    {outletGstRate > 0
+                      ? pricesIncludeGst
+                        ? ` · incl. ${outletGstRate}%`
+                        : ` · +${outletGstRate}% GST`
+                      : ""}
+                  </p>
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+
+      <aside className="flex min-h-0 min-w-0 max-h-[70dvh] flex-col overflow-hidden rounded-xl border border-border bg-card p-3 shadow-sm lg:max-h-full">
+        {lastBill && (!bill || String(bill.id) !== lastBill.invoiceId) ? (
+          <section
+            className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-muted/25 px-2.5 py-1.5"
+            data-testid="pos-last-bill"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium">{lastBill.customerName}</p>
+              <p className="font-mono text-[11px] text-muted-foreground">
+                {lastBill.billNo} · {money(lastBill.total)}
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0 gap-1 px-2"
+              onClick={() => reprintBill(lastBill)}
+            >
+              <Printer className="size-3.5" />
+              Reprint
+            </Button>
+          </section>
+        ) : null}
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <h2 className="font-display text-base">Current bill</h2>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {outletGstRate > 0 ? (
+              <Badge
+                variant="outline"
+                className="font-normal"
+                data-testid="pos-gst-mode"
+              >
+                {pricesIncludeGst ? `Incl. GST ${outletGstRate}%` : `Excl. GST ${outletGstRate}%`}
+              </Badge>
+            ) : null}
+            <Badge variant="secondary" className="font-normal">
+              {location?.name ?? scopeLabel}
+            </Badge>
+          </div>
+        </div>
+        {prefill && (
+          <p className="mt-2 flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2 text-xs">
+            <CalendarCheck className="size-4 text-primary" /> Billing appointment {String(prefill.id)}
+          </p>
+        )}
+
+        <div className="scrollbar-none mt-2 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain">
+        <section className="space-y-1.5">
+          <Label className="block text-[11px] tracking-wide uppercase">{t("1 · Find customer by phone")}</Label>
           {prefill && lookupStatus === "loading" && !customer ? (
             <p className="rounded-lg border border-border p-3 text-sm text-muted-foreground">
               Loading customer, membership and offers for this appointment…
             </p>
           ) : customer ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
-              <div className="flex items-center gap-3">
-                <UserCheck className="size-5 text-primary" />
-                <div>
-                  <p className="font-medium">
+            <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border bg-muted/40 p-2">
+              <div className="flex min-w-0 items-start gap-2">
+                <UserCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">
                     {String(customer["name"])}{" "}
                     <span className="font-mono text-xs font-normal text-muted-foreground">{String(customer.id)}</span>
                   </p>
@@ -962,68 +1136,49 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                     {String(customer["phone"])} · {String(customer["tier"] ?? "—")}
                     {membership ? ` · ${String(membershipPlan?.["name"] ?? membership["plan"])} member` : ""}
                   </p>
-                  <div className="mt-2 grid gap-1 rounded-md border border-border/60 bg-background/80 p-2 text-xs">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">Points</span>
-                      <span className="font-medium tabular-nums">{availablePts.toLocaleString("en-IN")} pts</span>
-                    </div>
-                    {availablePts > 0 ? (
-                      <p className="text-[11px] text-muted-foreground">
-                        Worth {money(availablePts * (loyalty.rupeesPerPoint || 0))} at 1 pt = ₹{loyalty.rupeesPerPoint || 0}.
-                        Same organisation wallet as Claim points.
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-muted-foreground">No points to claim for this guest.</p>
-                    )}
-                    {availablePts > 0 ? (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={maxRedeem <= 0}
-                          onClick={() => {
-                            if (cart.length === 0) {
-                              toast.error("Add a service or product first, then claim previous points");
-                              return;
-                            }
-                            if (maxRedeem <= 0) {
-                              toast.error(
-                                loyalty.rupeesPerPoint <= 0
-                                  ? "Set ₹ value of 1 point in Settings → Loyalty points"
-                                  : "This bill total is already covered — nothing left for points",
-                              );
-                              return;
-                            }
-                            setRedeem(maxRedeem);
-                            toast.success(`Claiming ${maxRedeem.toLocaleString("en-IN")} points`, {
-                              description: `−${money(maxRedeem * loyalty.rupeesPerPoint)} off this bill`,
-                            });
-                          }}
-                        >
-                          Claim previous points
-                        </Button>
-                        {redeem > 0 ? (
-                          <Button type="button" size="sm" variant="ghost" onClick={() => setRedeem(0)}>
-                            Don&apos;t use points
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : null}
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                    <span className="tabular-nums">{availablePts.toLocaleString("en-IN")} pts</span>
                     {pointsRedeemed > 0 ? (
-                      <div className="flex justify-between gap-2 text-amber-700 dark:text-amber-400">
-                        <span>Redeeming this bill</span>
-                        <span className="font-medium tabular-nums">−{pointsRedeemed.toLocaleString("en-IN")} pts</span>
-                      </div>
+                      <span className="tabular-nums text-amber-700 dark:text-amber-400">
+                        −{pointsRedeemed.toLocaleString("en-IN")}
+                      </span>
                     ) : null}
-                    <div className="flex justify-between gap-2 text-primary">
-                      <span>Points added this bill</span>
-                      <span className="font-medium tabular-nums">+{quote.pointsToEarn.toLocaleString("en-IN")} pts</span>
-                    </div>
-                    <div className="flex justify-between gap-2 border-t border-border/60 pt-1 font-medium">
-                      <span>Balance after bill</span>
-                      <span className="tabular-nums">{projectedPts.toLocaleString("en-IN")} pts</span>
-                    </div>
-                    <p className="pt-1 text-[11px] text-muted-foreground" data-testid="pos-points-rule">
+                    <span className="tabular-nums text-primary">+{quote.pointsToEarn.toLocaleString("en-IN")}</span>
+                    <span className="font-medium tabular-nums">= {projectedPts.toLocaleString("en-IN")}</span>
+                    {availablePts > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        disabled={maxRedeem <= 0}
+                        onClick={() => {
+                          if (cart.length === 0) {
+                            toast.error("Add a service or product first, then claim previous points");
+                            return;
+                          }
+                          if (maxRedeem <= 0) {
+                            toast.error(
+                              loyalty.rupeesPerPoint <= 0
+                                ? "Set ₹ value of 1 point in Settings → Loyalty points"
+                                : "This bill total is already covered — nothing left for points",
+                            );
+                            return;
+                          }
+                          setRedeem(maxRedeem);
+                          toast.success(`Claiming ${maxRedeem.toLocaleString("en-IN")} points`, {
+                            description: `−${money(maxRedeem * loyalty.rupeesPerPoint)} off this bill`,
+                          });
+                        }}
+                      >
+                        Claim points
+                      </Button>
+                    ) : null}
+                    {redeem > 0 ? (
+                      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setRedeem(0)}>
+                        Don&apos;t use points
+                      </Button>
+                    ) : null}
+                    <p className="sr-only" data-testid="pos-points-rule">
                       Settings: {loyalty.pointsPerUnit} pt per ₹{loyalty.earnUnitRupees}
                       {loyalty.minSpend ? ` after ₹${loyalty.minSpend}` : ""}.
                       {cart.length === 0
@@ -1068,7 +1223,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           ) : (
             <>
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   data-testid="pos-phone"
                   value={phone}
@@ -1076,62 +1231,48 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                   placeholder="10-digit mobile number"
                   className="pl-9"
                   inputMode="tel"
+                  autoComplete="off"
                   aria-label="Find customer by phone"
+                  aria-autocomplete="list"
+                  aria-expanded={lookupStatus === "choices" && phoneCandidates.length > 0}
+                  role="combobox"
                 />
+                {lookupStatus === "choices" && phoneCandidates.length > 0 ? (
+                  <ul
+                    role="listbox"
+                    className="absolute top-full right-0 left-0 z-30 mt-1 max-h-56 overflow-auto rounded-md border border-border bg-popover py-1 shadow-md"
+                  >
+                    {phoneCandidates.map((c) => (
+                      <li key={String(c.id)} role="option">
+                        <button
+                          type="button"
+                          className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => pickPhoneCandidate(c)}
+                        >
+                          <span className="font-medium tabular-nums">{String(c["phone"] ?? "")}</span>
+                          <span className="truncate text-muted-foreground">{String(c["name"] ?? "Customer")}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </div>
               {phone && lookupStatus !== "choices" && (
                 <div className="mt-2 rounded-lg border border-border p-3 text-sm text-muted-foreground">
                   {lookupStatus === "loading"
                     ? "Looking up customer…"
                     : lookupStatus === "idle"
-                      ? "Type at least 3 digits to search; full 10 digits to create if missing."
+                      ? "Type at least 3 digits — matching numbers appear under this field."
                       : lookupStatus === "found"
                         ? "Customer loaded."
                         : "No customer with this number yet."}
                 </div>
               )}
-              {lookupStatus === "choices" && phoneCandidates.length > 0 ? (
-                <div className="mt-2 space-y-1 rounded-lg border border-border p-2">
-                  <p className="px-1 text-xs text-muted-foreground">Select a match</p>
-                  {phoneCandidates.map((c) => (
-                    <button
-                      key={String(c.id)}
-                      type="button"
-                      className="flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-sm hover:bg-muted"
-                      onClick={() => {
-                        setLookupStatus("loading");
-                        setPhoneCandidates([]);
-                        void customerService
-                          .lookupAtPos({
-                            orgId: Number(org.orgId),
-                            locationId: locationId === "all" ? 0 : Number(locationId) || 0,
-                            customerId: Number(c.id) || 0,
-                            phone: normalizePhone(String(c["phone"] ?? "")),
-                          })
-                          .then((res) => {
-                            if (!applyLookup(res)) {
-                              setCustomer(c);
-                              setPhone(normalizePhone(String(c["phone"] ?? "")));
-                              setLookupStatus("found");
-                            }
-                          })
-                          .catch(() => {
-                            setCustomer(c);
-                            setPhone(normalizePhone(String(c["phone"] ?? "")));
-                            setLookupStatus("found");
-                          });
-                      }}
-                    >
-                      <span className="font-medium">{String(c["name"] ?? "Customer")}</span>
-                      <span className="text-muted-foreground">{String(c["phone"] ?? "")}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
               {lookupStatus === "missing" ? (
               <div className="mt-3 space-y-3 rounded-lg border border-dashed border-border bg-muted/20 p-3">
                 <p className="text-xs font-medium tracking-wide uppercase text-muted-foreground">Create customer</p>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3">
                   <div>
                     <Label className="mb-1.5 text-xs">{t("Mobile")}</Label>
                     <Input
@@ -1195,10 +1336,10 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           )}
         </section>
 
-        <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
-          <Label className="mb-2 block text-xs tracking-wide uppercase">{t("2 · Stylist")}</Label>
+        <section className="space-y-1.5">
+          <Label className="block text-[11px] tracking-wide uppercase">{t("2 · Stylist")}</Label>
           <Select value={stylist} onValueChange={setStylist}>
-            <SelectTrigger id="pos-stylist" data-testid="pos-stylist" className="w-full sm:max-w-xs" aria-label="Stylist">
+            <SelectTrigger id="pos-stylist" data-testid="pos-stylist" className="w-full" aria-label="Stylist">
               <SelectValue placeholder="Select stylist for commission" />
             </SelectTrigger>
             <SelectContent>
@@ -1211,166 +1352,15 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           </Select>
         </section>
 
-        <section className="rounded-xl border border-border bg-card shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
-            <div className="flex gap-1 rounded-lg bg-muted p-1">
-              {(["services", "products"] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  data-testid={`pos-tab-${k}`}
-                  onClick={() => setTab(k)}
-                  className={`rounded-md px-3 py-1.5 text-sm capitalize ${tab === k ? "bg-card shadow-sm" : "text-muted-foreground"}`}
-                >
-                  {k}
-                </button>
-              ))}
-            </div>
-            <div className="relative w-full max-w-xs">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={serviceQuery}
-                onChange={(e) => setServiceQuery(e.target.value)}
-                placeholder={`Search ${tab}…`}
-                className="pl-9"
-              />
-            </div>
-          </div>
-          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-            {catalogue.length === 0 ? (
-              <div className="sm:col-span-2 xl:col-span-3 py-10 text-center">
-                {serviceQuery.trim() ? (
-                  <p className="text-sm text-muted-foreground">No matches — try a different search.</p>
-                ) : needsOutlet || !posBillOutletId || posBillOutletId === "0" ? (
-                  <>
-                    <p className="text-sm font-medium text-foreground">Waiting for outlet</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Choose a location in the popup to load this outlet’s services and GST.
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No services for this outlet yet. Create them under Services and assign this location.
-                  </p>
-                )}
-              </div>
-            ) : (
-              catalogue.map((s) => (
-                <button
-                  key={String(s.id)}
-                  type="button"
-                  data-testid="pos-catalogue-item"
-                  data-item-name={String(s["name"] ?? "")}
-                  onClick={() => addLine(s, tab === "services" ? "service" : "product")}
-                  className="rounded-lg border border-border p-3 text-left transition-colors hover:border-primary hover:bg-accent"
-                >
-                  <p className="flex items-center gap-2 text-sm font-medium">
-                    {tab === "services" ? <ServiceThumb imageId={s["imageId"]} name={String(s["name"])} size={36} /> : null}
-                    {String(s["name"])}
-                    {tab === "services" && String(s["type"]) === "Combo" ? (
-                      <span className="ml-2 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                        Combo
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {tab === "services"
-                      ? `${String(s["category"])} · ${Number(s["duration"] ?? 0)} min`
-                      : `${String(s["brand"] ?? "")} · ${stock.remaining(String(s.id))} remaining`}
-                  </p>
-                  {tab === "services" &&
-                    recipesForService(String(s.id), stock.services, stock.recipes).map((n) => {
-                      const have = stock.remaining(n.skuId);
-                      const name = String(stock.skus.find((x) => String(x.id) === n.skuId)?.["name"] ?? n.skuId);
-                      const short = have < n.quantity;
-                      return (
-                        <p key={n.skuId} className={`mt-1 text-[11px] ${short ? "text-destructive" : "text-muted-foreground"}`}>
-                          {short ? "Missing: " : "Needs: "}
-                          {name} ×{n.quantity}
-                          {short ? ` (have ${have})` : ""}
-                        </p>
-                      );
-                    })}
-                  <p className="mt-2 text-sm font-semibold text-primary">
-                    {tab === "products" && Number(s["sellPrice"] ?? 0) === 0
-                      ? "Use on customer"
-                      : money(Number(tab === "services" ? (s["price"] ?? 0) : (s["sellPrice"] ?? 0)))}
-                    {outletGstRate > 0
-                      ? pricesIncludeGst
-                        ? ` · incl. ${outletGstRate}%`
-                        : ` · +${outletGstRate}% GST`
-                      : ""}
-                  </p>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-      </div>
-
-      <aside className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm lg:sticky lg:top-4 lg:self-start">
-        {lastBill && (!bill || String(bill.id) !== lastBill.invoiceId) ? (
-          <section
-            className="rounded-lg border border-dashed border-border bg-muted/25 p-3"
-            data-testid="pos-last-bill"
-          >
-            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Last bill</p>
-            <p className="mt-1 truncate font-medium">{lastBill.customerName}</p>
-            <p className="font-mono text-sm">{lastBill.billNo}</p>
-            <p className="text-xs text-muted-foreground">{money(lastBill.total)}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="mt-2 w-full gap-1.5"
-              onClick={() => reprintBill(lastBill)}
-            >
-              <Printer className="size-4" />
-              Reprint
-            </Button>
-          </section>
-        ) : null}
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg">Current bill</h2>
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {outletGstRate > 0 ? (
-              <Badge
-                variant="outline"
-                className="font-normal"
-                data-testid="pos-gst-mode"
-              >
-                {pricesIncludeGst ? `Incl. GST ${outletGstRate}%` : `Excl. GST ${outletGstRate}%`}
-              </Badge>
-            ) : null}
-            <Badge variant="secondary" className="font-normal">
-              {location?.name ?? scopeLabel}
-            </Badge>
-          </div>
-        </div>
-        {outletGstRate > 0 ? (
-          <p className="text-[11px] text-muted-foreground" data-testid="pos-gst-hint">
-            {pricesIncludeGst
-              ? "Service prices include GST — bill total matches catalog; GST is shown as part of the price."
-              : "Service prices exclude GST — tax is added on the taxable amount after discounts."}
-          </p>
-        ) : null}
-        {prefill && (
-          <p className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2 text-xs">
-            <CalendarCheck className="size-4 text-primary" /> Billing appointment {String(prefill.id)}
-          </p>
-        )}
-
-        {cart.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No items added yet.</p>
-        ) : (
-          <ul className="space-y-2">
+        {cart.length === 0 ? null : (
+          <ul className="space-y-1">
             {cart.map((l) => (
-              <li key={l.id} data-testid="pos-line" data-line-name={l.name} data-gst-rate={String(l.gstRate)} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2">
+              <li key={l.id} data-testid="pos-line" data-line-name={l.name} data-gst-rate={String(l.gstRate)} className="flex items-center justify-between gap-2 rounded-lg border border-border px-2 py-1.5">
                 {l.kind === "service" ? (
                   <ServiceThumb
                     imageId={services.find((s) => String(s.id) === l.id)?.["imageId"]}
                     name={l.name}
-                    size={32}
+                    size={28}
                   />
                 ) : null}
                 <div className="min-w-0 flex-1">
@@ -1429,58 +1419,29 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           </ul>
         )}
 
-        {customer ? (
-          <div className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 p-3">
-            <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {customer && membership ? (
+          <div className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-2">
+            <p className="flex items-center gap-1.5 text-xs font-medium">
               <CreditCard className="size-3.5" />
-              Membership — how to claim
+              {String(membershipPlan?.["name"] ?? membership["plan"] ?? "Active plan")}
+              {visitProgress && visitProgress.limit > 0
+                ? ` · ${visitProgress.remaining}/${visitProgress.limit} visits left`
+                : visitProgress && visitProgress.limit === 0
+                  ? " · unlimited visits"
+                  : ""}
             </p>
-            {membership ? (
-              <>
-                <p className="text-sm font-medium">
-                  {String(membershipPlan?.["name"] ?? membership["plan"] ?? "Active plan")}
-                  {visitProgress && visitProgress.limit > 0
-                    ? ` · ${visitProgress.remaining} of ${visitProgress.limit} included visits left`
-                    : visitProgress && visitProgress.limit === 0
-                      ? " · unlimited included visits"
-                      : ""}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Membership applies automatically — add matching services or products, then complete the sale. No
-                  separate claim button.
-                </p>
-                {membershipPlan?.["includedMatch"] ? (
-                  <p className="text-xs text-muted-foreground">
-                    Included services match: <span className="font-medium">{String(membershipPlan["includedMatch"])}</span>
-                  </p>
-                ) : null}
-                {membershipBenefit.notes.length > 0 ? (
-                  <ul className="space-y-0.5 text-sm text-primary">
-                    {membershipBenefit.notes.map((n, i) => (
-                      <li key={i}>Claiming now: {n}</li>
-                    ))}
-                  </ul>
-                ) : cart.length > 0 ? (
-                  <p className="text-sm text-amber-700 dark:text-amber-400">
-                    Nothing on this bill matches the plan yet. Check service names against the plan keywords on
-                    Memberships.
-                  </p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Add bill items — the member discount shows under Membership benefit.</p>
-                )}
-                {membershipDiscount > 0 ? (
-                  <p className="text-sm font-semibold text-primary">This bill: −{money(membershipDiscount)} membership discount</p>
-                ) : null}
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                This customer has no active membership. Enroll them on{" "}
-                <Link to="/memberships" className="text-primary underline-offset-4 hover:underline">
-                  Memberships
-                </Link>
-                , then select them here again.
-              </p>
-            )}
+            {membershipBenefit.notes.length > 0 ? (
+              <ul className="space-y-0.5 text-xs text-primary">
+                {membershipBenefit.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            ) : cart.length > 0 ? (
+              <p className="text-xs text-amber-700 dark:text-amber-400">No matching plan items on this bill.</p>
+            ) : null}
+            {membershipDiscount > 0 ? (
+              <p className="text-xs font-semibold text-primary">−{money(membershipDiscount)} membership</p>
+            ) : null}
           </div>
         ) : null}
 
@@ -1499,16 +1460,13 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           onChange={setCouponCodes}
         />
 
-        {customer && (
+        {customer &&
+        (rewardOptions.wheelSpins.length > 0 ||
+          rewardOptions.scratchPlays.length > 0 ||
+          rewardOptions.offers.length > 0 ||
+          rewardOptions.partners.length > 0 ||
+          (selectedFreeService && quote.rewardDiscount <= 0)) ? (
           <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Claim reward on this bill</p>
-            <p className="text-xs text-muted-foreground">
-              Same gifts as Prize wheel. Select one to claim it on this bill — percent off, rupees off, or the free
-              treatment added and taken off the total.
-            </p>
-            {rewardOptions.wheelSpins.length === 0 && rewardOptions.scratchPlays.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No unused scratch-card or wheel offers for this customer.</p>
-            ) : null}
             {rewardOptions.wheelSpins.map((spin) => {
               const prize = hydrateWheelPrize(allRows, spin);
               const meta = describePendingReward(allRows, spin, "wheel");
@@ -1604,7 +1562,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               </p>
             ) : null}
           </div>
-        )}
+        ) : null}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
@@ -1680,8 +1638,9 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
             </div>
           ) : null}
         </div>
+        </div>
 
-        <Separator />
+        <div className="mt-2 shrink-0 space-y-2 border-t border-border bg-card pt-2">
         <dl className="space-y-1 text-sm">
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Subtotal</dt>
@@ -1742,7 +1701,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         </dl>
 
         {bill ? (
-          <div className="sticky bottom-0 z-10 -mx-4 mt-2 space-y-2 border-t border-border bg-card px-4 py-3 lg:static lg:mx-0 lg:mt-0 lg:border-0 lg:p-0">
+          <div className="space-y-2">
             <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
               <p className="font-medium">{String(customer?.["name"] ?? bill["customer"] ?? "Guest")}</p>
               <p className="mt-1">
@@ -1795,7 +1754,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
             </Button>
           </div>
         ) : (
-          <div className="sticky bottom-0 z-10 -mx-4 mt-2 border-t border-border bg-card px-4 py-3 lg:static lg:mx-0 lg:mt-0 lg:border-0 lg:p-0">
+          <div>
           <Button
             className="w-full"
             type="button"
@@ -1814,6 +1773,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
           </Button>
           </div>
         )}
+        </div>
       </aside>
 
       <Dialog open={waOpen} onOpenChange={setWaOpen}>

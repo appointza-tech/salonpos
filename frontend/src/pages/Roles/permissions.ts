@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { ROLE_NAV, useAuth, type Role, type SessionUser } from "@/auth";
 import { PERMISSION_SCREENS as SCREEN_LIST } from "@/pages/Roles/permission-model";
+import { withReceptionistExpenses } from "@/pages/Expenses/expense-approval";
 import { useData, type Row } from "@/store";
 
 export const PERMISSION_SCREENS = SCREEN_LIST;
@@ -10,7 +11,14 @@ export function splitPaths(value: string | number | undefined): "all" | string[]
   const s = String(value ?? "").trim();
   if (s === "all") return "all";
   if (!s) return [];
-  return [...new Set(s.split(",").map((p) => p.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      s
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export function joinPaths(paths: string[], isAll: boolean) {
@@ -31,7 +39,11 @@ export function permissionSummary(row: Row) {
   return `View ${v} · Edit ${e}`;
 }
 
-export function resolveWorkspaceRole(roles: Row[], users: Row[], user: SessionUser | null): Row | null {
+export function resolveWorkspaceRole(
+  roles: Row[],
+  users: Row[],
+  user: SessionUser | null,
+): Row | null {
   if (!user || user.role === "SUPER_ADMIN") return null;
   if (user.roleName) {
     const bySessionName = roles.find(
@@ -40,9 +52,16 @@ export function resolveWorkspaceRole(roles: Row[], users: Row[], user: SessionUs
     if (bySessionName) return bySessionName;
   }
   const email = user.email.trim().toLowerCase();
-  const account = users.find((u) => String(u["email"] ?? "").trim().toLowerCase() === email);
+  const account = users.find(
+    (u) =>
+      String(u["email"] ?? "")
+        .trim()
+        .toLowerCase() === email,
+  );
   const byName = account
-    ? roles.find((r) => String(r["name"]).toLowerCase() === String(account["role"] ?? "").toLowerCase())
+    ? roles.find(
+        (r) => String(r["name"]).toLowerCase() === String(account["role"] ?? "").toLowerCase(),
+      )
     : null;
   if (byName) return byName;
   const byCode = roles.filter((r) => String(r["code"]) === user.role);
@@ -65,20 +84,27 @@ export function usePermissions() {
     [db, user],
   );
 
-  const view = roleRow
-    ? splitPaths(roleRow["view"])
-    : user?.viewPaths
-      ? splitPaths(user.viewPaths)
-      : user
-        ? fallbackNav(user.role)
-        : "all";
-  const edit = roleRow
-    ? splitPaths(roleRow["edit"])
-    : user?.editPaths
-      ? splitPaths(user.editPaths)
-      : user?.role === "STYLIST"
-        ? ["/appointments"]
-        : view;
+  const roleName = String(roleRow?.["name"] ?? user?.roleName ?? "");
+  const view = withReceptionistExpenses(
+    roleName,
+    roleRow
+      ? splitPaths(roleRow["view"])
+      : user?.viewPaths
+        ? splitPaths(user.viewPaths)
+        : user
+          ? fallbackNav(user.role)
+          : "all",
+  );
+  const edit = withReceptionistExpenses(
+    roleName,
+    roleRow
+      ? splitPaths(roleRow["edit"])
+      : user?.editPaths
+        ? splitPaths(user.editPaths)
+        : user?.role === "STYLIST"
+          ? ["/appointments"]
+          : view,
+  );
 
   return {
     roleRow,

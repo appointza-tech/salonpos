@@ -15,6 +15,7 @@ const receptionistPaths = [
   "/walk-in",
   "/services",
   "/feedback",
+  "/expenses",
 ];
 
 /** Default workspace roles seeded for each new organization. */
@@ -85,5 +86,7 @@ export function roleLabel(rows: Row[], storedRole: string | number | undefined) 
 
 export function roleByStoredValue(rows: Row[], storedRole: string | number | undefined) {
   const raw = String(storedRole ?? "");
-  return rows.find((r) => String(r["code"]) === raw || String(r["name"]).toLowerCase() === raw.toLowerCase());
+  return rows.find(
+    (r) => String(r["code"]) === raw || String(r["name"]).toLowerCase() === raw.toLowerCase(),
+  );
 }

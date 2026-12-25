@@ -1,19 +1,32 @@
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { CrudPage, type ModuleDef } from "@/components/CrudPage";
-import { StockFlowNote } from "@/components/StockFlowNote";
+import { useAuth } from "@/hooks/useAuth";
 import { skuName, useStockService } from "@/pages/Inventory/stock";
-import type { Row } from "@/store";
+import { canDecideExpense, needsExpenseApproval } from "@/pages/Expenses/expense-approval";
+import { useCollection, type Row } from "@/store";
 
 const title = "Expenses";
-const description = "Approved product purchases post a Purchase movement. Other categories never touch stock.";
+const description =
+  "Approved product purchases post a Purchase movement. Other categories never touch stock.";
 const NONE = "__none__";
 
 function todayIso() {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function isNewExpense(row: Row) {
+  const id = Number(row.id);
+  return !Number.isFinite(id) || id <= 0;
 }
 
 const expensesModule: ModuleDef = {
@@ -34,8 +47,20 @@ const expensesModule: ModuleDef = {
     { name: "outlet", label: "Outlet", type: "select", options: ["All"], table: true },
     { name: "date", label: "Date", type: "date", table: true },
     { name: "amount", label: "Amount", type: "number", money: true, table: true },
-    { name: "payment", label: "Payment mode", type: "select", options: ["Cash", "Card", "UPI", "Bank Transfer"] },
-    { name: "status", label: "Status", type: "select", options: ["Pending", "Approved", "Rejected"], table: true, badge: true },
+    {
+      name: "payment",
+      label: "Payment mode",
+      type: "select",
+      options: ["Cash", "Card", "UPI", "Bank Transfer"],
+    },
+    {
+      name: "status",
+      label: "Status",
+      type: "select",
+      options: ["Pending", "Approved", "Rejected"],
+      table: true,
+      badge: true,
+    },
     { name: "approver", label: "Approved by" },
     { name: "notes", label: "Notes", type: "textarea" },
     { name: "skuId", label: "Product SKU", table: true, form: false },
@@ -45,23 +70,97 @@ const expensesModule: ModuleDef = {
 };
 
 export function Page() {
-  const stock = useStockService({ prefetchRemaining: true });
+  const stock = useStockService();
+  const { user } = useAuth();
+  const { rows: accounts } = useCollection("users");
+  const actorId = Number(user?.id) || 0;
+  const raisesForApproval = needsExpenseApproval(user?.roleName);
+
+  function creatorOf(row: Row) {
+    const creatorId = Number(row["createdby"]) || 0;
+    return accounts.find((account) => Number(account.id) === creatorId);
+  }
+
+  function actorCanDecide(row: Row, isNew: boolean) {
+    if (isNew) return !raisesForApproval;
+    const creator = creatorOf(row);
+    if (
+      canDecideExpense({
+        actorId,
+        actorRoleName: user?.roleName,
+        actorRoleCode: user?.role,
+        creatorId: Number(row["createdby"]) || 0,
+        creatorApproverId: Number(creator?.["expenseApproverId"] ?? 0) || 0,
+      })
+    ) {
+      return true;
+    }
+    const assigned = String(row["approver"] ?? "")
+      .trim()
+      .toLowerCase();
+    const actorName = String(user?.name ?? "")
+      .trim()
+      .toLowerCase();
+    return Boolean(
+      assigned &&
+      actorName &&
+      assigned === actorName &&
+      String(row["createdby"] ?? "") !== String(actorId),
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <StockFlowNote />
       <CrudPage
         module={expensesModule}
+        inlineEditable={expensesModule.fields
+          .filter((field) => field.table && field.name !== "status" && field.name !== "approver")
+          .map((field) => field.name)}
         displayValue={(field, row) => {
-          if (field.name === "skuId") return row["skuId"] ? `${skuName(stock.skus, row["skuId"])} (${row["skuId"]})` : "—";
+          if (field.name === "skuId")
+            return row["skuId"] ? `${skuName(stock.skus, row["skuId"])} (${row["skuId"]})` : "—";
           return undefined;
         }}
         prepareNew={(row: Row) => ({
           ...row,
           date: String(row["date"] ?? "") || todayIso(),
-          status: String(row["status"] ?? "") || "Pending",
+          status: "Pending",
           payment: String(row["payment"] ?? "") || "Cash",
+          approver: "",
         })}
+        renderFormField={(field, editing) => {
+          const isNew = isNewExpense(editing);
+          if (actorCanDecide(editing, isNew)) return undefined;
+          if (field.name === "status") {
+            return (
+              <div>
+                <Label className="mb-1.5">Status</Label>
+                <Input
+                  readOnly
+                  className="bg-muted"
+                  value={String(editing["status"] || "Pending")}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  This expense is sent for approval. The assigned approver, Owner, or Admin can
+                  approve it.
+                </p>
+              </div>
+            );
+          }
+          if (field.name === "approver") {
+            return (
+              <div>
+                <Label className="mb-1.5">Approver</Label>
+                <Input
+                  readOnly
+                  className="bg-muted"
+                  value={String(editing["approver"] || "Assigned on save")}
+                />
+              </div>
+            );
+          }
+          return undefined;
+        }}
         extraFields={({ editing, setEditing }) => {
           if (String(editing["category"]) !== "Purchase") return null;
           const skuId = String(editing["skuId"] ?? "");
@@ -71,7 +170,9 @@ export function Page() {
                 <Label className="mb-1.5">Product / SKU</Label>
                 <Select
                   value={skuId || NONE}
-                  onValueChange={(v) => setEditing({ ...editing, skuId: v === NONE ? "" : v, sku: v === NONE ? "" : v })}
+                  onValueChange={(v) =>
+                    setEditing({ ...editing, skuId: v === NONE ? "" : v, sku: v === NONE ? "" : v })
+                  }
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select SKU" />
@@ -80,7 +181,8 @@ export function Page() {
                     <SelectItem value={NONE}>Not a stock purchase</SelectItem>
                     {stock.skus.map((s) => (
                       <SelectItem key={String(s.id)} value={String(s.id)}>
-                        {String(s["name"])} · {String(s.id)} · {stock.remaining(String(s.id))} remaining
+                        {String(s["name"])} · {String(s.id)} · {stock.remaining(String(s.id))}{" "}
+                        remaining
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -107,11 +209,27 @@ export function Page() {
         validate={(row) => {
           if (!String(row["category"] ?? "").trim()) return "Pick a category.";
           if (!(Number(row["amount"]) > 0)) return "Enter an amount greater than zero.";
-          if (String(row["category"]) !== "Purchase" || String(row["status"]) !== "Approved") return null;
+          if (String(row["category"]) !== "Purchase" || String(row["status"]) !== "Approved")
+            return null;
           if (String(row["stockPosted"]) === "Yes") return null;
           if (!row["skuId"]) return "Pick the product this purchase received";
           if (Number(row["quantity"] ?? 0) <= 0) return "Enter quantity received";
           return null;
+        }}
+        prepareSave={(row) => {
+          const isNew = isNewExpense(row);
+          if (actorCanDecide(row, isNew)) {
+            const status = String(row["status"] ?? "Pending");
+            if (status === "Approved" || status === "Rejected") {
+              return { ...row, status, approver: String(user?.name ?? row["approver"] ?? "") };
+            }
+            return { ...row, status };
+          }
+          return {
+            ...row,
+            status: isNew ? "Pending" : String(row["status"] ?? "Pending"),
+            approver: isNew ? "" : String(row["approver"] ?? ""),
+          };
         }}
         onSaved={(row) => stock.receivePurchase(row)}
       />

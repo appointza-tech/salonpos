@@ -19,6 +19,7 @@ type Props = {
   lines?: BillPreviewLine[];
   cashReceived?: number;
   payment?: string;
+  discountLines?: { label: string; amount: number }[];
 };
 
 function todayLabel() {
@@ -40,16 +41,24 @@ export function BillPreview({
   lines,
   cashReceived,
   payment = "Cash",
+  discountLines,
 }: Props) {
   const items = lines?.length ? lines : sampleBillLines(settings.defaultGstRate);
   const subtotal = items.reduce((s, l) => s + l.amount, 0);
   const qty = items.reduce((s, l) => s + l.qty, 0);
+  const discounts = (discountLines ?? []).filter((d) => d.amount > 0);
+  const discountTotal = Math.min(
+    discounts.reduce((s, d) => s + d.amount, 0),
+    subtotal,
+  );
+  const afterDiscounts = Math.max(0, subtotal - discountTotal);
   const chargesGst = outletChargesGst(settings);
   const gstRate = chargesGst ? items[0]?.gstRate || settings.defaultGstRate || 5 : 0;
   const includeGst = outletPricesIncludeGst(settings);
-  // Exclude: tax on subtotal. Include: prices already tax-in; extract GST from subtotal.
-  const gst = includeGst ? gstInclusive(subtotal, gstRate) : gstExclusive(subtotal, gstRate);
-  const total = includeGst || !chargesGst ? subtotal : gst.total;
+  // Exclude: tax on amount after discounts. Include: prices already tax-in; extract GST after discounts.
+  const gst = includeGst ? gstInclusive(afterDiscounts, gstRate) : gstExclusive(afterDiscounts, gstRate);
+  const exclusiveTotal = gstExclusive(afterDiscounts, gstRate).total;
+  const total = includeGst || !chargesGst ? afterDiscounts : exclusiveTotal;
   const gstLabel = includeGst ? `GST (${gstRate}% included)` : `GST (${gstRate}% on subtotal)`;
   const paid = cashReceived ?? total;
   const balance = Math.max(0, total - paid);
@@ -135,6 +144,14 @@ export function BillPreview({
               <td className="py-1 text-right tabular-nums">{money2(line.amount)}</td>
             </tr>
           ))}
+          {discounts.map((d) => (
+            <tr key={d.label}>
+              <td className="py-1 pr-1" colSpan={chargesGst ? 4 : 3}>
+                {d.label}
+              </td>
+              <td className="py-1 text-right tabular-nums">-{money2(d.amount)}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
@@ -143,6 +160,12 @@ export function BillPreview({
           <span>Subtotal</span>
           <span className="tabular-nums">{money2(subtotal)}</span>
         </div>
+        {discounts.map((d) => (
+          <div key={`tot-${d.label}`} className="flex justify-between">
+            <span>{d.label}</span>
+            <span className="tabular-nums">-{money2(d.amount)}</span>
+          </div>
+        ))}
         {chargesGst && gstRate > 0 ? (
           <div className="flex justify-between">
             <span>{gstLabel}</span>

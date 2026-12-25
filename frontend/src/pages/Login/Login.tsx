@@ -12,6 +12,7 @@ import type { AuthIdentifyRes } from "@/model/auth";
 import { useCustomerSession } from "@/pages/Login/customer-session";
 import { normalizePhone } from "@/pages/Login/phone";
 import { authService } from "@/services/auth.service";
+import { AppVersionLabel } from "@/components/AppVersionLabel";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { useT } from "@/i18n/LanguageContext";
 import { normalizeWorkspaceRole, workspaceHomePath } from "@/session";
@@ -486,6 +487,7 @@ export function LoginPage() {
               Child safety
             </Link>
           </p>
+          <AppVersionLabel className="mt-3 text-center" />
         </div>
       </div>
     </div>

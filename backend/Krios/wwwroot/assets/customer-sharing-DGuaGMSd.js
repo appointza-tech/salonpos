@@ -1,0 +1,1 @@
+function e(e){let t=String(e??``).trim().toLowerCase();return t===`separate`||t===`outlet`||t===`per-outlet`||t===`separate per outlet`?`separate`:`shared`}function t(t){return e(t?.customerSharing)}export{e as n,t};

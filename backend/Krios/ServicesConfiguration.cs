@@ -19,6 +19,7 @@ namespace Krios
             services.AddScoped<Krios.Services.Krios.OrganizationRegistrationService>();
             services.AddScoped<Krios.Services.Krios.UserService>();
             services.AddScoped<Krios.Services.Krios.UserLoginService>();
+            services.AddScoped<Krios.Services.Krios.LoginHistoryService>();
             services.AddScoped<Krios.Services.Krios.RefreshTokenService>();
             services.AddScoped<Krios.Services.Krios.AuthService>();
             services.AddScoped<Krios.Services.Krios.SafetyReportService>();

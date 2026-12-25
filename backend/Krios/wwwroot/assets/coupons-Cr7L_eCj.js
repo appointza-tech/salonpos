@@ -1,0 +1,1 @@
+var e=`Coupon management — Krios`;export{e as t};

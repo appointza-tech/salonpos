@@ -1,0 +1,1 @@
+var e=`POS — Krios`;export{e as t};

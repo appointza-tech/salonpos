@@ -21,18 +21,29 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
+import { ChartKindSelect, ResultChart, useChartKind } from "@/components/ResultChart";
 import { Badge } from "@/components/ui/badge";
 import { DashHeader, DashStat } from "@/components/dashboards/shared";
 import { listLowStockAlerts } from "@/pages/Pos/business/inventory-service";
 import { salonToday } from "@/pages/Book/salon-time";
-import { paidInvoices, periodRange, summarizeSales, type ReportPeriod } from "@/pages/Reports/sales-analytics";
+import {
+  paidInvoices,
+  periodRange,
+  summarizeSales,
+  type ReportPeriod,
+} from "@/pages/Reports/sales-analytics";
 import { useData } from "@/store";
 import { generateSlots } from "@/auth";
 import { useAuth } from "@/hooks/useAuth";
 import { useTenant } from "@/tenant";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PERIOD_OPTIONS } from "@/pages/Reports/sales-analytics";
 
 const CHECKLIST = [
@@ -48,12 +59,19 @@ const CHECKLIST = [
 
 export function AdminDashboard() {
   const [period, setPeriod] = useState<ReportPeriod>("month");
+  const [chartKind, setChartKind] = useChartKind("krios-dashboard-chart");
   const { db, reset, reloadCollections } = useData();
   const [statsReady, setStatsReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
     setStatsReady(false);
-    void reloadCollections(["invoices", "qrCheckins", "feedback", "appointments", "customers"]).finally(() => {
+    void reloadCollections([
+      "invoices",
+      "qrCheckins",
+      "feedback",
+      "appointments",
+      "customers",
+    ]).finally(() => {
       if (!cancelled) setStatsReady(true);
     });
     return () => {
@@ -64,12 +82,15 @@ export function AdminDashboard() {
   const { org: tenant, location, locationId, scopeLabel } = useTenant();
   const range = useMemo(() => periodRange(period), [period]);
   const paid = useMemo(
-    () => paidInvoices(db["invoices"] ?? [], range, tenant.orgId, location?.locationId ?? locationId),
+    () =>
+      paidInvoices(db["invoices"] ?? [], range, tenant.orgId, location?.locationId ?? locationId),
     [db, range, tenant.orgId, location, locationId],
   );
   const sales = useMemo(() => summarizeSales(paid), [paid]);
   const revenue = sales.revenue;
-  const upcoming = (db["appointments"] ?? []).filter((a) => a["status"] === "Confirmed" || a["status"] === "Pending");
+  const upcoming = (db["appointments"] ?? []).filter(
+    (a) => a["status"] === "Confirmed" || a["status"] === "Pending",
+  );
   const lowStock = listLowStockAlerts(
     db,
     tenant.orgId,
@@ -99,7 +120,9 @@ export function AdminDashboard() {
     }, {}),
   );
 
-  const slots = org ? generateSlots(org.hours, Number(org.slots.duration), Number(org.slots.buffer)) : [];
+  const slots = org
+    ? generateSlots(org.hours, Number(org.slots.duration), Number(org.slots.buffer))
+    : [];
 
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
@@ -109,7 +132,9 @@ export function AdminDashboard() {
   const checkinUrl = `${origin || "https://kriosapp.com"}/${tenant.slug}${location ? `?loc=${checkinLoc}` : ""}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=10&data=${encodeUrl(checkinUrl)}`;
   const today = salonToday();
-  const todayCheckins = (db["qrCheckins"] ?? []).filter((c) => String(c["visitAt"] ?? "").startsWith(today)).length;
+  const todayCheckins = (db["qrCheckins"] ?? []).filter((c) =>
+    String(c["visitAt"] ?? "").startsWith(today),
+  ).length;
   const approvedVisits = (db["qrCheckins"] ?? []).filter((c) => String(c["status"]) === "Approved");
   const returning = approvedVisits.filter((c) => {
     const cust = (db["customers"] ?? []).find((x) => String(x.id) === String(c["customerId"]));
@@ -119,10 +144,13 @@ export function AdminDashboard() {
   const services = db["services"] ?? [];
   const activeItems = services.filter((s) => String(s["active"] ?? "Yes") !== "No").length;
   const categories = useMemo(
-    () => new Set(services.map((s) => String(s["category"] ?? "General").trim()).filter(Boolean)).size,
+    () =>
+      new Set(services.map((s) => String(s["category"] ?? "General").trim()).filter(Boolean)).size,
     [services],
   );
-  const waOn = Boolean(org?.features?.includes("WhatsApp Ordering") || org?.completed?.includes("whatsapp"));
+  const waOn = Boolean(
+    org?.features?.includes("WhatsApp Ordering") || org?.completed?.includes("whatsapp"),
+  );
 
   async function copyBookingUrl() {
     try {
@@ -204,23 +232,51 @@ export function AdminDashboard() {
             <p className="text-sm font-semibold">Reports / KPI summary</p>
             <div className="flex items-center gap-2">
               <Select value={period} onValueChange={(v) => setPeriod(v as ReportPeriod)}>
-                <SelectTrigger className="w-[140px]" aria-label="Report period"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-[140px]" aria-label="Report period">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   {PERIOD_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <Link to="/reports" className="text-sm text-primary hover:underline inline-flex items-center gap-1">
+              <Link
+                to="/reports"
+                className="text-sm text-primary hover:underline inline-flex items-center gap-1"
+              >
                 Full reports <ArrowRight className="size-3.5" />
               </Link>
             </div>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <DashStat testId="dash-collected-revenue" icon={IndianRupee} label="Collected revenue" value={statsReady ? `₹${revenue.toLocaleString("en-IN")}` : "…"} hint={statsReady ? `${range.label} · ${sales.invoices} invoices` : "Loading invoices"} />
-            <DashStat icon={CalendarDays} label="Open bookings" value={String(upcoming.length)} hint="Pending + confirmed" />
-            <DashStat icon={Users} label="Customers" value={String((db["customers"] ?? []).length)} hint="Across outlets in view" />
-            <DashStat icon={Star} label="Avg. rating" value={String(avgRating)} hint={`${ratings.length} feedback entries`} />
+            <DashStat
+              testId="dash-collected-revenue"
+              icon={IndianRupee}
+              label="Collected revenue"
+              value={statsReady ? `₹${revenue.toLocaleString("en-IN")}` : "…"}
+              hint={statsReady ? `${range.label} · ${sales.invoices} invoices` : "Loading invoices"}
+            />
+            <DashStat
+              icon={CalendarDays}
+              label="Open bookings"
+              value={String(upcoming.length)}
+              hint="Pending + confirmed"
+            />
+            <DashStat
+              icon={Users}
+              label="Customers"
+              value={String((db["customers"] ?? []).length)}
+              hint="Across outlets in view"
+            />
+            <DashStat
+              icon={Star}
+              label="Avg. rating"
+              value={String(avgRating)}
+              hint={`${ratings.length} feedback entries`}
+            />
           </div>
         </div>
       </section>
@@ -229,11 +285,42 @@ export function AdminDashboard() {
         <h2 className="text-base font-semibold tracking-tight">Quick Actions</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[
-            { to: "/services", icon: ClipboardList, color: "bg-orange-100 text-orange-600", title: "Service catalogue", text: "Add, edit, or remove services and combos." },
-            { to: "/settings", icon: Palette, color: "bg-blue-100 text-blue-600", title: "Change Style", text: "Modify colors, logo, and branding globally." },
-            { to: "/services", icon: Upload, color: "bg-muted text-muted-foreground", title: "Import services", text: "Copy services from another outlet into this one." },
-            { to: "/loyalty", icon: QrCode, color: "bg-violet-100 text-violet-700", title: "Loyalty & QR", text: "Programs, wheel prizes, and outlet QR codes." },
-            { to: "/campaigns", icon: MessageCircle, color: "bg-emerald-100 text-emerald-700", title: "WhatsApp campaigns", text: "Reminders and offers via WhatsApp.", badge: waOn ? "ON" : "OFF" },
+            {
+              to: "/services",
+              icon: ClipboardList,
+              color: "bg-orange-100 text-orange-600",
+              title: "Service catalogue",
+              text: "Add, edit, or remove services and combos.",
+            },
+            {
+              to: "/settings",
+              icon: Palette,
+              color: "bg-blue-100 text-blue-600",
+              title: "Change Style",
+              text: "Modify colors, logo, and branding globally.",
+            },
+            {
+              to: "/services",
+              icon: Upload,
+              color: "bg-muted text-muted-foreground",
+              title: "Import services",
+              text: "Copy services from another outlet into this one.",
+            },
+            {
+              to: "/loyalty",
+              icon: QrCode,
+              color: "bg-violet-100 text-violet-700",
+              title: "Loyalty & QR",
+              text: "Programs, wheel prizes, and outlet QR codes.",
+            },
+            {
+              to: "/campaigns",
+              icon: MessageCircle,
+              color: "bg-emerald-100 text-emerald-700",
+              title: "WhatsApp campaigns",
+              text: "Reminders and offers via WhatsApp.",
+              badge: waOn ? "ON" : "OFF",
+            },
           ].map((action) => (
             <Link
               key={action.title}
@@ -245,7 +332,9 @@ export function AdminDashboard() {
                   {action.badge}
                 </Badge>
               )}
-              <span className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}>
+              <span
+                className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}
+              >
                 <action.icon className="size-4" />
               </span>
               <p className="mt-3 text-sm font-semibold">{action.title}</p>
@@ -257,24 +346,19 @@ export function AdminDashboard() {
 
       <section className="grid gap-6 lg:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold tracking-wide">Revenue by outlet</h2>
-            <span className="text-xs text-muted-foreground">{range.label}</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">{range.label}</span>
+              <ChartKindSelect value={chartKind} onChange={setChartKind} />
+            </div>
           </div>
-          <div className="mt-4 h-64">
-            {byOutlet.length === 0 ? (
-              <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No revenue yet for this period.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byOutlet}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                  <XAxis dataKey="outlet" tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
-                  <YAxis tick={{ fontSize: 12 }} stroke="var(--color-muted-foreground)" />
-                  <Tooltip formatter={(v: number) => `₹${Number(v).toLocaleString("en-IN")}`} />
-                  <Bar dataKey="revenue" fill="var(--color-primary)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
+          <div className="mt-4 h-80">
+            <ResultChart
+              kind={chartKind}
+              empty="No revenue yet for this period."
+              data={byOutlet.map((row) => ({ name: row.outlet, value: row.revenue }))}
+            />
           </div>
         </div>
 
@@ -285,15 +369,22 @@ export function AdminDashboard() {
               <h2 className="text-sm font-semibold">Low stock</h2>
             </div>
             <ul className="mt-3 space-y-2 text-sm">
-              {lowStock.length === 0 && <li className="text-muted-foreground">All items above reorder level.</li>}
+              {lowStock.length === 0 && (
+                <li className="text-muted-foreground">All items above reorder level.</li>
+              )}
               {lowStock.map((i) => (
                 <li key={i.skuId} className="flex items-center justify-between gap-3">
                   <span className="truncate">{i.name}</span>
-                  <Badge variant={i.expired ? "destructive" : "secondary"}>{i.remaining} left</Badge>
+                  <Badge variant={i.expired ? "destructive" : "secondary"}>
+                    {i.remaining} left
+                  </Badge>
                 </li>
               ))}
             </ul>
-            <Link to="/inventory" className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline">
+            <Link
+              to="/inventory"
+              className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+            >
               Manage inventory <ArrowRight className="size-3.5" />
             </Link>
           </div>
@@ -310,7 +401,10 @@ export function AdminDashboard() {
                 </li>
               ))}
             </ul>
-            <Link to="/appointments" className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline">
+            <Link
+              to="/appointments"
+              className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+            >
               Open bookings <ArrowRight className="size-3.5" />
             </Link>
           </div>
@@ -320,25 +414,38 @@ export function AdminDashboard() {
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Active items</p>
+            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
+              Active items
+            </p>
             <ClipboardList className="size-4 text-muted-foreground" />
           </div>
           <p className="font-display mt-4 text-4xl tracking-tight">{activeItems}</p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Categories</p>
+            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
+              Categories
+            </p>
             <List className="size-4 text-muted-foreground" />
           </div>
           <p className="font-display mt-4 text-4xl tracking-tight">{categories}</p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">Today's check-ins</p>
+            <p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
+              Today's check-ins
+            </p>
             <Eye className="size-4 text-muted-foreground" />
           </div>
-          <p className="font-display mt-4 text-4xl tracking-tight" data-testid="dash-today-checkins">{todayCheckins}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{returning} returning on approved visits</p>
+          <p
+            className="font-display mt-4 text-4xl tracking-tight"
+            data-testid="dash-today-checkins"
+          >
+            {todayCheckins}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {returning} returning on approved visits
+          </p>
         </div>
       </section>
 
@@ -359,10 +466,23 @@ export function AdminDashboard() {
             {CHECKLIST.map((c) => {
               const done = org.completed.includes(c.key);
               return (
-                <li key={c.key} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
-                  <button type="button" className="flex items-center gap-2 text-left" onClick={() => toggleChecklist(c.key)}>
-                    {done ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4 text-muted-foreground" />}
-                    <span className={done ? "text-muted-foreground line-through" : ""}>{c.label}</span>
+                <li
+                  key={c.key}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm"
+                >
+                  <button
+                    type="button"
+                    className="flex items-center gap-2 text-left"
+                    onClick={() => toggleChecklist(c.key)}
+                  >
+                    {done ? (
+                      <CheckCircle2 className="size-4 text-primary" />
+                    ) : (
+                      <Circle className="size-4 text-muted-foreground" />
+                    )}
+                    <span className={done ? "text-muted-foreground line-through" : ""}>
+                      {c.label}
+                    </span>
                   </button>
                   <Link to={c.to} className="text-xs text-primary hover:underline">
                     Open
@@ -381,11 +501,20 @@ export function AdminDashboard() {
         </div>
         <div className="mt-5 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
           <div className="rounded-xl border border-border bg-background p-3">
-            <img src={qrSrc} alt={`QR code for ${checkinUrl}`} width={220} height={220} className="h-auto w-full max-w-[220px]" />
+            <img
+              src={qrSrc}
+              alt={`QR code for ${checkinUrl}`}
+              width={220}
+              height={220}
+              className="h-auto w-full max-w-[220px]"
+            />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
-              <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={checkinUrl}>
+              <p
+                className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+                title={checkinUrl}
+              >
                 {checkinUrl}
               </p>
               <Button

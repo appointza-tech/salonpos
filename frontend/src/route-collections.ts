@@ -47,7 +47,7 @@ export function collectionKeysForPath(pathname: string): string[] {
     ];
   }
   if (base === "/settings") {
-    return ["loyalty", "assets"];
+    return ["loyalty", "assets", "users"];
   }
   if (base.startsWith("/customers/")) {
     return [

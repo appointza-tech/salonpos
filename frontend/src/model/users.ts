@@ -12,6 +12,7 @@ export class UserRes {
   permissions: string = "";
   lastLogin: string = "";
   status: string = "";
+  expenseApproverId: number = 0;
   createdby: string = "";
   createdon: string = "";
   updatedby: string = "";

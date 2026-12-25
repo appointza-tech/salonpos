@@ -1,0 +1,1 @@
+var e=`Memberships — Krios`;export{e as t};

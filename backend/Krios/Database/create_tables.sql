@@ -1064,4 +1064,14 @@ CREATE TABLE IF NOT EXISTS "safetyReports" (
 
 CREATE INDEX IF NOT EXISTS idx_safety_reports_status ON "safetyReports" (status);
 
+CREATE TABLE IF NOT EXISTS "refreshTokens" (
+    id BIGSERIAL PRIMARY KEY,
+    "userId" BIGINT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "expiresAt" TIMESTAMPTZ NOT NULL,
+    createdon TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_hash ON "refreshTokens" ("tokenHash");
+
 COMMIT;

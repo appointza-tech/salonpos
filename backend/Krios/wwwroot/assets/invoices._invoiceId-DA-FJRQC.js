@@ -1,0 +1,1 @@
+var e=`Invoice detail — Krios`;export{e as t};

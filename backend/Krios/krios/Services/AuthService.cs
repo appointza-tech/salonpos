@@ -19,6 +19,7 @@ namespace Krios.Services.Krios
         private readonly JwtTokenService jwtTokenService;
         private readonly RefreshTokenService refreshTokenService;
         private readonly UserLoginService userLoginService;
+        private readonly LoginHistoryService loginHistoryService;
 
         public AuthService(
             IDbProvider dbprovider,
@@ -28,7 +29,8 @@ namespace Krios.Services.Krios
             IHostEnvironment hostEnvironment,
             JwtTokenService jwtTokenService,
             RefreshTokenService refreshTokenService,
-            UserLoginService userLoginService)
+            UserLoginService userLoginService,
+            LoginHistoryService loginHistoryService)
         {
             this.dbprovider = dbprovider;
             this.cryptography = cryptography;
@@ -38,6 +40,7 @@ namespace Krios.Services.Krios
             this.jwtTokenService = jwtTokenService;
             this.refreshTokenService = refreshTokenService;
             this.userLoginService = userLoginService;
+            this.loginHistoryService = loginHistoryService;
         }
 
         public async Task<AuthIdentifyRes> Identify(AuthIdentifyReq req)
@@ -350,13 +353,37 @@ namespace Krios.Services.Krios
 
             var user = await GetCustomerUserByPhone(db, phone);
             if (user == null)
+            {
+                await RecordCustomerLogin(null, phone, false, "Unknown account");
                 throw new AppException(AppException.ErrorCodes.InvalidCredential, "No customer account for this mobile. Verify with OTP first.");
+            }
 
             if (!CredentialUtil.PasswordMatches(cryptography, user.passwordhash, req.password))
+            {
+                await RecordCustomerLogin(user, phone, false, "Wrong password");
                 throw new AppException(AppException.ErrorCodes.InvalidCredential, "Invalid mobile number or password.");
+            }
 
             await TouchLastLogin(db, user.id);
+            await RecordCustomerLogin(user, phone, true, "Signed in");
             return BuildCustomerLoginRes(user.id, CredentialUtil.NormalizeEmail(user.email), user.name.Trim(), phone, user.language);
+        }
+
+        private Task RecordCustomerLogin(User? user, string phone, bool success, string reason)
+        {
+            return loginHistoryService.RecordAsync(new LoginHistoryWrite
+            {
+                orgId = user?.orgId ?? 0,
+                locationId = user?.locationId ?? 0,
+                userId = user?.id ?? 0,
+                userName = user?.name?.Trim() ?? "",
+                identifier = phone,
+                role = user?.role ?? "CUSTOMER",
+                outlet = user?.outlet ?? "",
+                eventName = "CustomerLogin",
+                success = success,
+                reason = reason,
+            });
         }
 
         public async Task<UserLoginRes> ResetOrganizationPassword(AuthResetOrganizationPasswordReq req)
@@ -398,6 +425,19 @@ namespace Krios.Services.Krios
             if (!string.IsNullOrWhiteSpace(userEmail))
                 memoryCache.Remove(OtpCacheKey(userEmail.ToLowerInvariant()));
             await TouchLastLogin(db, user.id);
+            await loginHistoryService.RecordAsync(new LoginHistoryWrite
+            {
+                orgId = user.orgId,
+                locationId = user.locationId,
+                userId = user.id,
+                userName = user.name.Trim(),
+                identifier = !string.IsNullOrWhiteSpace(email) ? email : phone,
+                role = user.role,
+                outlet = user.outlet,
+                eventName = "PasswordReset",
+                success = true,
+                reason = "Password reset",
+            });
 
             var org = await GetOrganization(db, user.orgId);
             var orgId = org != null && org.orgId > 0 ? org.orgId : (org?.id > 0 ? org.id : user.orgId);

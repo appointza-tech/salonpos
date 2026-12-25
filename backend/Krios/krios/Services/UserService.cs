@@ -33,10 +33,11 @@ namespace Krios.Services.Krios
 
         public async Task<List<User>> SelectTransaction(IDb db, UserSelectReq req)
         {
+            await UserLanguageSchema.EnsureColumn(db);
             const string query = @"
                 SELECT
                     id, ""orgId"", ""locationId"", name, email, phone, role, outlet,
-                    permissions, ""lastLogin"", status, passwordhash, language,
+                    permissions, ""lastLogin"", status, passwordhash, language, ""expenseApproverId"",
                     createdby, createdon, updatedby, updatedon
                 FROM users
             ";
@@ -89,12 +90,12 @@ namespace Krios.Services.Krios
             const string query = @"
                 INSERT INTO users (
                     ""orgId"", ""locationId"", name, email, phone, role, outlet,
-                    permissions, ""lastLogin"", status, passwordhash, language,
+                    permissions, ""lastLogin"", status, passwordhash, language, ""expenseApproverId"",
                     createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
                     @orgId, @locationId, @name, @email, @phone, @role, @outlet,
-                    @permissions, @lastLogin, @status, @passwordhash, @language,
+                    @permissions, @lastLogin, @status, @passwordhash, @language, @expenseApproverId,
                     @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
@@ -150,6 +151,7 @@ namespace Krios.Services.Krios
                     status = @status,
                     passwordhash = CASE WHEN @passwordhash = '' THEN passwordhash ELSE @passwordhash END,
                     language = CASE WHEN @language = '' THEN language ELSE @language END,
+                    ""expenseApproverId"" = @expenseApproverId,
                     updatedby = @updatedby,
                     updatedon = @updatedon
                 WHERE id = @id
@@ -212,6 +214,7 @@ namespace Krios.Services.Krios
                 language = HasColumn(reader, "language")
                     ? UserLanguageSchema.Normalize(reader["language"]?.ToString())
                     : "en",
+                expenseApproverId = HasColumn(reader, "expenseApproverId") ? ReadLong(reader, "expenseApproverId") : 0,
                 createdby = reader["createdby"]?.ToString() ?? "",
                 createdon = ReadDate(reader, "createdon"),
                 updatedby = reader["updatedby"]?.ToString() ?? "",
@@ -236,6 +239,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = user.status ?? "";
             db.AddParameter(cmd, "passwordhash", DbTypes.Types.String).Value = user.passwordhash ?? "";
             db.AddParameter(cmd, "language", DbTypes.Types.String).Value = UserLanguageSchema.Normalize(user.language);
+            db.AddParameter(cmd, "expenseApproverId", DbTypes.Types.Long).Value = user.expenseApproverId;
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = user.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = user.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = user.updatedby ?? "";

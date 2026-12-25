@@ -243,7 +243,7 @@ namespace Krios.Services.Krios
             "/dashboard,/front-desk,/appointments,/customers,/services,/feedback,/shifts,/attendance,/leaves,/commissions";
 
         private const string ReceptionistPaths =
-            "/dashboard,/front-desk,/customers,/appointments,/pos,/invoices,/walk-in,/services,/feedback";
+            "/dashboard,/front-desk,/customers,/appointments,/pos,/invoices,/walk-in,/services,/feedback,/expenses";
 
         private async Task SeedDefaultRoles(IDb db, OrganizationRegistrationReq req, long orgId)
         {

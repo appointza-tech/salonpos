@@ -14,18 +14,7 @@ export function OrgLocationSwitcher({ compact = false, dense = false }: { compac
 
   return (
     <div className={compact ? "flex flex-col gap-2" : "flex min-w-0 flex-1 flex-wrap items-center gap-2"}>
-      {lockOrg ? (
-        <div className="relative min-w-0 flex-1 sm:min-w-[11rem] sm:flex-none">
-          <Building2 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            readOnly
-            value={org.name}
-            aria-label="Organisation (assigned)"
-            className={dense ? "h-8 bg-muted pl-9 text-xs" : "h-9 bg-muted pl-9"}
-            title="Organisation is assigned by admin"
-          />
-        </div>
-      ) : (
+      {lockOrg ? null : (
         <Select
           value={String(org.orgId)}
           onValueChange={(v) => {

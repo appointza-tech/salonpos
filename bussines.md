@@ -32,6 +32,7 @@
 
 ### Lookup
 - POS, walk-in, public booking, QR check-in: resolve customer by **phone + current outlet `locationId`**.
+- **POS typeahead:** after **3+ digits**, matching numbers (phone + name) appear as a **dropdown on the phone input itself**. Do **not** auto-select the first match. Cashier picks from that list. Full 10-digit exact match may load that customer.
 - Never merge loyalty/wallet across outlets for the same phone.
 
 ### List (`/customers`)
@@ -39,6 +40,7 @@
 - Create/edit: must pick **Outlet** (from `/franchises`).
 - Save sets both `locationId` and `outlet` name.
 - Reject duplicate phone at the same outlet.
+- **Import Excel** on `/customers`: `.xlsx` or `.csv` with **Name** and **Phone** required. Optional WhatsApp, Email, Gender, Birthday, Anniversary, Household, Tier, Points, Wallet, Outlet, Notes. Blank Outlet uses the header/default outlet. Duplicate phones follow the sharing rule (org-wide when shared, per outlet when separate) and are skipped.
 
 ### Services & sales
 - Appointments, POS, invoices link to `customerId` at the **outlet where service happens**.
@@ -73,9 +75,22 @@ if eligible >= minSpend:
 - Active `loyalty` row where `type = Points` and `status = Active`.
 - Prefer outlet match (`locationId`) then tier match; else org defaults on `organizations`.
 
+### Login history (security)
+- Every workspace login, failed workspace login, customer login, password change, and password reset writes a `loginHistory` row.
+- Each row stores time, user, identifier, success/failure, **IP address**, device (from user agent), assigned outlet, and **location** (city/region/country from IP lookup, or Local network for private IPs).
+- Passwords are never stored in login history.
+- `/users` and Settings → Login history show the organisation log to Owner, Admin, and Super Admin. Other signed-in users see only their own rows.
+- A history write failure must not block sign-in.
+
+### App version
+- The maintained Krios version lives in `frontend/src/app-version.ts` and `backend/Krios/krios/AppVersion.cs`.
+- Web, Android `versionName`/`versionCode`, iOS `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`, and `GET /api/Version` use the same version and build.
+- Login, the workspace sidebar, and Settings → Privacy & account show **Version x.y.z (build)**.
+
 ### After bill (frontend)
 - Cache updated from API response (invoice row + customer `points` / visits).
 - `/customers/1` shows updated points without manual refresh.
+- Printed bills (POS checkout, reprint, invoice print) show **pre-discount line amounts**, then each applied discount (manual, membership, rewards, coupons, points). Reprint uses invoice `subtotal` / stored line prices, not the post-discount `total`. Payable total stays the invoice total.
 
 ### Unit test fixtures (loyalty)
 | Setting | Value |
@@ -110,10 +125,12 @@ if eligible >= minSpend:
 - Users: assign **outlet** (name) + **role code** (`ADMIN`, `STAFF`, `STYLIST`).
 - Login uses role **code**, UI shows role **name**.
 - Empty roles table → `/roles` auto-seeds defaults once.
+- **Expense approver** on `/users` and Settings → Expense approval: each user can be assigned an approver. Blank / Owner / Admin means Owner or Admin approves.
 
 ### Customers (`/customers`)
 - See §2 above.
 - Optional: membership link, tier, wallet (updated by POS).
+- Import Excel: upload `.xlsx` / `.csv`; required columns Name + Phone.
 
 ### Staff (`/staff`)
 - One **Outlet** field (via `locationId`); no duplicate outlet column.
@@ -133,8 +150,10 @@ if eligible >= minSpend:
 - QR location page: customer scoped to QR's outlet.
 
 ### Inventory & Expenses
+- **Import Excel** on `/inventory`: `.xlsx` or `.csv` with **Name** required. Optional Category (Retail / Back-bar / Consumable), Brand, Outlet, Opening qty, Reorder level, Unit cost, Retail price, Batch, Expiry, Vendor. Blank Outlet uses the header/default outlet. Duplicate product names at the same outlet are skipped. Opening qty > 0 posts an Adjustment movement so Remaining stays movement-based.
 - Stock movements can be org-wide catalog; consumption/sale tied to outlet context on POS.
-- `/expenses` records outlet spend (amount, category, date, notes, outlet). Owner/Admin see every outlet; Outlet Manager is clamped to the assigned outlet. Receptionist and Stylist do not get this screen by default.
+- `/expenses` records outlet spend (amount, category, date, notes, outlet). Owner/Admin see every outlet; Outlet Manager is clamped to the assigned outlet. Receptionist can raise expenses. Stylist does not get this screen by default.
+- Expenses raised by **Outlet Manager** or **Receptionist** are saved as **Pending** and sent to the raiser’s assigned expense approver. The raiser cannot approve their own expense. The assigned approver, Owner, or Admin can Approve or Reject. Purchase stock posts only after Approve.
 - Rejected and Inactive expenses do not count. Pending, Approved, and Active (legacy) rows do.
 
 ### Reports (`/reports`)
@@ -200,6 +219,8 @@ Request shape: `{ item: { ...entity } }`
 | `POST /api/Invoice/CompleteSale` | Validates stock, posts Sale/Used movements, updates balances in one transaction |
 
 **UI rule:** `/inventory` and `/pos` display remaining and shortages from these APIs — not client-side ledger math.
+
+Excel import creates the SKU with `stock = 0`, then posts Opening qty via `StockMovement/Adjust` when the quantity is greater than 0.
 
 ---
 
@@ -287,6 +308,8 @@ Header **org + outlet** still filters outlet-scoped lists (§1). Org-wide collec
 | `/register` | none (creates org) | — |
 | `/dashboard` | appointments, customers, invoices, qrCheckins, feedback, inventory, stockMovements | POS, walk-in, booking, customers, inventory, appointments |
 | `/reports` | invoices, feedback, commissions, staff, expenses | POS CompleteSale, staff, commissions, `/expenses` |
+
+Dashboard and Reports result charts: each category uses its own colour. Chart type can be Bar, Pie, Donut, Line, or Area.
 | `/front-desk` | core + appointments/customers as used by desk UI | appointments, customers, POS |
 | `/customers` | customers (+ franchises for outlet field) | customers CRUD, POS (points/visits/tier), walk-in, booking |
 | `/customers/:id` | customers, invoices, loyaltyTransactions, appointments, qrCheckins, stockMovements, memberships, membershipPlans, membershipUsage, feedback, wheelSpins, scratchPlays, qrOfferRedemptions, partnerCoupons | POS, loyalty, memberships, walk-in, games, coupons |
@@ -315,11 +338,12 @@ Header **org + outlet** still filters outlet-scoped lists (§1). Org-wide collec
 | `/campaigns` | campaigns, customers, templates, whatsappMessages | `/customers`, campaigns |
 | `/franchises` | franchises | `/franchises`; register seeds MAIN |
 | `/brand-apps` | brandApps | `/brand-apps` |
-| `/users` | users, roles, franchises | `/users`, `/roles`, `/franchises` |
+| `/users` | users, roles, franchises, loginHistory | `/users`, `/roles`, `/franchises` |
+| Settings login history | loginHistory | `/settings` (own rows; Owner/Admin see the org) |
 | `/roles` | roles | `/roles`; register/seed |
 | `/subscription` | organizations.plan | Super Admin plan save (`/platform` or this screen) |
 | `/platform` | organizations (all orgs) | register, Super Admin plan save |
-| `/settings` | organizations, locations, loyalty, assets, bill settings, reward JSON | Settings save; Super Admin plan does **not** live here |
+| `/settings` | organizations, locations, loyalty, assets, users, bill settings, reward JSON, loginHistory | Settings save; Super Admin plan does **not** live here |
 
 ### 11.3 Write → screens that must refresh
 
@@ -345,6 +369,7 @@ When data is **created or updated** on the left, the screens on the right read t
 | Coupons / vouchers save | coupons, vouchers | `/pos` validate, `/coupons` list/detail |
 | Membership enrol / plan | membershipPlans, memberships, invoices (admin create) | `/pos` member discount, `/customers/:id`, `/memberships`, `/invoices` |
 | Inventory / Adjust | inventory, stockMovements | `/inventory`, `/pos` remaining, `/dashboard` low stock |
+| Inventory Excel import | inventory, stockMovements | `/inventory` remaining, `/pos` stock, `/dashboard` low stock |
 | **POS CompleteSale** | invoices, customers, loyaltyTransactions, commissions, stockMovements, inventory, membershipUsage, voucher/coupon redeem, appointments complete, customer tier | `/pos`, `/invoices`, `/customers/:id`, `/loyalty` ledger, `/commissions`, `/reports`, `/dashboard`, `/inventory`, `/memberships`, `/coupons` (redeemed), `/payroll` (via commissions) |
 | POS refund | invoices, loyalty reverse | `/invoices`, `/customers/:id`, `/loyalty` ledger, `/reports`, `/dashboard` |
 | Super Admin plan | organizations.plan | `/platform`, `/subscription` for that org |
@@ -380,6 +405,13 @@ When data is **created or updated** on the left, the screens on the right read t
 
 | Date | Change |
 |------|--------|
+| 2026-12-25 | **Version:** maintained app version is `1.0.10` build `12` on web, Android, iOS, and `GET /api/Version`. Shown on login, the sidebar, and Settings → Privacy & account. |
+| 2026-12-25 | **Security:** every workspace and customer sign-in writes `loginHistory` with IP, device, outlet, and location (IP geo / local network). Owner/Admin see the org log on `/users` and Settings → Login history; other users see only their own rows. Failed attempts are stored. |
+| 2026-12-25 | **Bills:** printed receipt shows applied discounts (manual, membership, rewards, coupons, points) against pre-discount line amounts. Reprint no longer treats invoice `total` as the line gross. |
+| 2026-12-25 | **Expenses:** Outlet Manager and Receptionist expenses stay Pending until the user-set approver (or Owner/Admin) approves. Approver is set on `/users` and Settings → Expense approval. Receptionist can open `/expenses`. |
+| 2026-12-25 | **Inventory:** Import Excel/CSV on `/inventory` with downloadable template; required Name; duplicate names skipped per outlet; opening qty posts a stock movement. |
+| 2026-12-25 | **Dashboard / Reports:** result charts use a distinct colour per bar/slice; chart type picker (Bar, Pie, Donut, Line, Area). |
+| 2026-12-25 | **Customers:** Import Excel/CSV on `/customers`; required Name + Phone; duplicate phones skipped per sharing rule. |
 | 2026-12-24 | **Reports profit:** Net Profit = Net Revenue (ex-GST) − Expenses − Staff Commissions, scoped by org, outlet, and report period. |
 | 2026-12-23 | **§11 Screen connections:** shared collections + route load list + CompleteSale fan-out; write→refresh matrix; sync checklist. Graph lives in this file only (no code change). |
 | 2026-12-05 | Public bootstrap: public DTOs only (no audit/email); locations include `orgId`+`status`; walk-in lookup is profile-only + phone index; admin membership create posts sale invoice; POS quote shows Recalculating until server quote returns |

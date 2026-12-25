@@ -152,8 +152,6 @@ const ta: Dict = {
 
   "New sale": "புதிய விற்பனை",
   Invoices: "விலைப்பட்டியல்கள்",
-  "Bill a customer; product lines reduce remaining stock and record who used them.":
-    "வாடிக்கையாளருக்கு பில் போடவும்; பொருள் வரிகள் இருப்பு குறைக்கும்.",
   "GST-compliant invoices, discounts, payments and refunds.": "GST பில், தள்ளுபடி, பணம் மற்றும் திரும்பப் பெறுதல்.",
   "1 · Find customer by phone": "1 · தொலைபேசியில் வாடிக்கையாளர்",
   "2 · Stylist": "2 · ஸ்டைலிஸ்ட்",
@@ -381,8 +379,6 @@ const hi: Dict = {
 
   "New sale": "नई बिक्री",
   Invoices: "इनवॉइस",
-  "Bill a customer; product lines reduce remaining stock and record who used them.":
-    "ग्राहक का बिल बनाएँ; प्रोडक्ट स्टॉक कम करते हैं।",
   "GST-compliant invoices, discounts, payments and refunds.": "GST बिल, छूट, भुगतान और रिफंड।",
   "1 · Find customer by phone": "1 · फ़ोन से ग्राहक खोजें",
   "2 · Stylist": "2 · स्टाइलिस्ट",

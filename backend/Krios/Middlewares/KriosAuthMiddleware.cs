@@ -9,6 +9,7 @@ namespace Krios.Middlewares
       "Auth",
       "Safety",
       "Public",
+      "Version",
     };
 
     private static readonly HashSet<string> AnonymousActions = new(StringComparer.OrdinalIgnoreCase)

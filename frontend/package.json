@@ -1,5 +1,6 @@
 {
   "name": "krios-frontend",
+  "version": "1.0.10",
   "private": true,
   "sideEffects": false,
   "type": "module",

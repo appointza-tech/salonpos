@@ -1,0 +1,1 @@
+var e=`Settings — Krios`;export{e as t};

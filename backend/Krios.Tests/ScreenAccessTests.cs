@@ -30,6 +30,7 @@ public class ScreenAccessTests
 
         Assert.Equal("STAFF", resolved.roleCode);
         Assert.Equal("Receptionist", resolved.roleName);
+        Assert.Contains("/expenses", resolved.view);
         Assert.DoesNotContain("/reports", resolved.view);
         Assert.DoesNotContain("/users", resolved.view);
         Assert.DoesNotContain("/roles", resolved.view);
@@ -47,6 +48,7 @@ public class ScreenAccessTests
         Assert.DoesNotContain("/reports", resolved.view);
         Assert.Contains("/pos", resolved.view);
         Assert.Contains("/appointments", resolved.view);
+        Assert.Contains("/expenses", resolved.view);
     }
 
     [Fact]
@@ -74,12 +76,14 @@ public class ScreenAccessTests
 
         Assert.False(ScreenAccess.Allows(profile, "User", "Select"));
         Assert.True(ScreenAccess.Allows(profile, "Role", "Select"));
+        Assert.True(ScreenAccess.Allows(profile, "LoginHistory", "Select"));
         Assert.False(ScreenAccess.Allows(profile, "Role", "Save"));
         Assert.False(ScreenAccess.Allows(profile, "Payroll", "Select"));
         Assert.False(ScreenAccess.Allows(profile, "Organization", "Save"));
         Assert.True(ScreenAccess.Allows(profile, "Customer", "Select"));
         Assert.True(ScreenAccess.Allows(profile, "Invoice", "Select"));
-        Assert.False(ScreenAccess.Allows(profile, "Expense", "Select"));
+        Assert.True(ScreenAccess.Allows(profile, "Expense", "Select"));
+        Assert.True(ScreenAccess.Allows(profile, "Expense", "Save"));
         Assert.False(ScreenAccess.Allows(profile, "Report", "GetSummary"));
         Assert.True(ScreenAccess.Allows(profile, "Organization", "Select"));
         Assert.True(ScreenAccess.ShouldClampLocation(profile, "Customer"));
