@@ -16,7 +16,7 @@ export function collectionKeysForPath(pathname: string): string[] {
     return ["qrOffers", "qrOfferRedemptions"];
   }
   if (base === "/memberships") {
-    return ["membershipPlans", "memberships", "membershipUsage", "customers", "services"];
+    return ["membershipPlans", "memberships", "membershipUsage", "customers", "services", "invoices"];
   }
   if (base === "/invoices" || base.startsWith("/invoices/")) {
     return ["invoices", "customers"];

@@ -1,4 +1,5 @@
 import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
+import { isMembershipSaleInvoice } from "@/pages/Memberships/membership-visit-history";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
@@ -192,6 +193,14 @@ export function CustomerDetailPage() {
   const loyaltyLedger = loyaltyRows ?? loyaltyTransactions;
   const upcoming = appointments.filter((a) => String(a["status"]) !== "Completed" && String(a["status"]) !== "Cancelled");
   const past = appointments.filter((a) => String(a["status"]) === "Completed" || String(a["status"]) === "Cancelled");
+  // POS bills are visits too; buying a membership plan is not a service visit.
+  const billedVisits = invoices.filter(
+    (inv) => String(inv["status"] ?? "") !== "Inactive" && String(inv["status"] ?? "") !== "Refunded" && !isMembershipSaleInvoice(inv),
+  );
+  const membershipSales = invoices.filter(
+    (inv) => String(inv["status"] ?? "") !== "Inactive" && isMembershipSaleInvoice(inv),
+  ).length;
+  const visitCount = Math.max(0, Number(customer["totalVisits"] ?? customer["visits"] ?? 0) - membershipSales);
 
   return (
     <div className="space-y-8">
@@ -228,7 +237,7 @@ export function CustomerDetailPage() {
           hint={`+${pointsDisplay.earned} earned · −${pointsDisplay.redeemed} redeemed`}
         />
         <StatCard icon={IndianRupee} label="Wallet" value={`₹${Number(customer["walletBalance"] ?? 0).toLocaleString("en-IN")}`} hint="Prepaid balance" />
-        <StatCard icon={RotateCcw} label="Visits" value={String(customer["totalVisits"] ?? customer["visits"] ?? 0)} hint={`Stamps ${Number(customer["stampsCurrent"] ?? 0)} · Last ${String(customer["lastVisit"] ?? "—")}`} />
+        <StatCard icon={RotateCcw} label="Visits" value={String(visitCount)} hint={`Stamps ${Number(customer["stampsCurrent"] ?? 0)} · Last ${String(customer["lastVisit"] ?? "—")}`} />
         <StatCard icon={Gift} label="Packages" value={String(memberships.filter((m) => m.isLive).length)} hint={`${memberships.length} total enrollment${memberships.length === 1 ? "" : "s"}`} />
       </section>
 
@@ -378,7 +387,7 @@ export function CustomerDetailPage() {
         </Section>
 
         <Section title="Visit history" icon={CalendarDays}>
-          {past.length === 0 && checkins.length === 0 ? (
+          {past.length === 0 && checkins.length === 0 && billedVisits.length === 0 ? (
             <Empty text="No completed visits or check-ins." />
           ) : (
             <div className="space-y-4">
@@ -390,6 +399,18 @@ export function CustomerDetailPage() {
                     secondary: `${String(a["staff"] ?? "—")} · ${String(a["status"] ?? "")}`,
                   }))}
                 />
+              ) : null}
+              {billedVisits.length > 0 ? (
+                <div>
+                  <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Bills</p>
+                  <ItemList
+                    items={billedVisits.map((inv) => ({
+                      id: `inv-${inv.id}`,
+                      primary: `${invoiceNumberOf(inv)} · ${String(inv["date"] ?? "").slice(0, 10)}`,
+                      secondary: `${String(inv["items"] ?? "")} · ${String(inv["status"] ?? "")}`,
+                    }))}
+                  />
+                </div>
               ) : null}
               {checkins.length > 0 ? (
                 <div>

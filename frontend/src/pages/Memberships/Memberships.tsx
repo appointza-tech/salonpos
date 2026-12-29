@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -8,7 +9,6 @@ import { CrudPage, type ModuleDef } from "@/components/CrudPage";
 import { ServiceMatchField } from "@/components/ServiceMatchField";
 import { PlanInfoButton } from "@/components/PlanInfoButton";
 import { useCollection, useData, type Row } from "@/store";
-import { customerName } from "@/pages/Customers/customer-lookup";
 import {
   addCalendarMonths,
   includedVisitProgress,
@@ -23,6 +23,10 @@ import {
 } from "@/pages/Memberships/membership-plan-services";
 import { useListView } from "@/list-view";
 import { recordMembershipPlanSale } from "@/pages/Memberships/membership-sale";
+import {
+  buildMembershipVisitHistory,
+  type MembershipVisitRow,
+} from "@/pages/Memberships/membership-visit-history";
 import { useTenant } from "@/tenant";
 import { toast } from "sonner";
 
@@ -149,7 +153,7 @@ export function Page() {
   const { org, location, locationId } = useTenant();
 
   useEffect(() => {
-    void reloadCollections(["membershipPlans", "memberships", "membershipUsage"]);
+    void reloadCollections(["membershipPlans", "memberships", "membershipUsage", "invoices"]);
   }, [reloadCollections]);
   const plans = (allRows["membershipPlans"] ?? []).filter((p) => String(p["orgId"]) === String(orgId));
   const orgServices = useMemo(
@@ -455,20 +459,36 @@ export function Page() {
 function UsageLedger({ plans }: { plans: Row[] }) {
   const { view } = useListView();
   const { rows: usage } = useCollection("membershipUsage");
+  const { rows: invoices } = useCollection("invoices");
   const { allRows } = useData();
-  const nameOf = (id: string) => customerName(allRows, id);
-  const memberships = allRows["memberships"] ?? [];
-  const planNameFor = (membershipId: string) => {
-    const mem = memberships.find((m) => String(m.id) === membershipId);
-    if (!mem) return "—";
-    return String(planForEnrollment(mem, plans)?.["name"] ?? mem["plan"] ?? "—");
-  };
-  const typeLabel = (type: string) => (type === "Included" ? "Free visit" : type);
+  const { orgId } = useTenant();
+  const rows = useMemo(
+    () =>
+      buildMembershipVisitHistory({
+        usage,
+        invoices,
+        memberships: (allRows["memberships"] ?? []).filter((m) => String(m["orgId"]) === String(orgId)),
+        plans,
+        customers: allRows["customers"] ?? [],
+      }),
+    [usage, invoices, allRows, orgId, plans],
+  );
+  const typeLabel = (type: string) => (type === "Included" ? "Free service" : "Membership discount");
+  const benefit = (n: number) => (n > 0 ? `−₹${Math.round(n).toLocaleString("en-IN")}` : "—");
+  const invoiceCell = (r: MembershipVisitRow) =>
+    r.invoiceId ? (
+      <Link to="/invoices/$invoiceId" params={{ invoiceId: r.invoiceId }} className="font-mono text-xs font-medium text-primary hover:underline">
+        {r.invoiceNo}
+      </Link>
+    ) : (
+      <span className="text-muted-foreground">—</span>
+    );
 
-  if (usage.length === 0) {
+  if (rows.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No visits recorded yet. After you bill a member at POS for a free service, it shows up here.
+        No membership visits yet. When you bill a member at POS and the membership gives a free service or a
+        discount, that bill shows up here.
       </p>
     );
   }
@@ -476,17 +496,17 @@ function UsageLedger({ plans }: { plans: Row[] }) {
   if (view === "card") {
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {usage.map((u) => (
-          <div key={String(u.id)} className="rounded-xl border border-border bg-card p-4 shadow-sm">
+        {rows.map((r) => (
+          <div key={r.key} className="rounded-xl border border-border bg-card p-4 shadow-sm">
             <div className="flex justify-between gap-2">
-              <p className="font-medium">{String(nameOf(String(u["customerId"])))}</p>
-              <Badge variant="secondary">{typeLabel(String(u["type"]))}</Badge>
+              <p className="font-medium">{r.customerName}</p>
+              <Badge variant="secondary">{typeLabel(r.type)}</Badge>
             </div>
-            <p className="text-xs text-muted-foreground">{planNameFor(String(u["membershipId"]))}</p>
-            <p className="mt-2 text-sm">
-              {String(u["quantity"])}× {String(u["serviceName"])}
+            <p className="text-xs text-muted-foreground">{r.planName}</p>
+            <p className="mt-2 text-sm">{r.services}</p>
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              <span>{r.date}</span> · {invoiceCell(r)} <span>· Benefit {benefit(r.benefitAmount)}</span>
             </p>
-            <p className="text-xs text-muted-foreground">{String(u["usedOn"] ?? "")}</p>
           </div>
         ))}
       </div>
@@ -498,23 +518,25 @@ function UsageLedger({ plans }: { plans: Row[] }) {
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead>Date</TableHead>
             <TableHead>Customer</TableHead>
             <TableHead>Plan</TableHead>
-            <TableHead>Service</TableHead>
-            <TableHead>Qty</TableHead>
+            <TableHead>Invoice</TableHead>
+            <TableHead>Services</TableHead>
             <TableHead>Type</TableHead>
-            <TableHead>Date</TableHead>
+            <TableHead className="text-right">Benefit</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {usage.map((u) => (
-            <TableRow key={String(u.id)}>
-              <TableCell>{String(nameOf(String(u["customerId"])))}</TableCell>
-              <TableCell>{planNameFor(String(u["membershipId"]))}</TableCell>
-              <TableCell>{String(u["serviceName"])}</TableCell>
-              <TableCell>{String(u["quantity"])}</TableCell>
-              <TableCell>{typeLabel(String(u["type"]))}</TableCell>
-              <TableCell>{String(u["usedOn"] ?? "")}</TableCell>
+          {rows.map((r) => (
+            <TableRow key={r.key}>
+              <TableCell>{r.date}</TableCell>
+              <TableCell>{r.customerName}</TableCell>
+              <TableCell>{r.planName}</TableCell>
+              <TableCell>{invoiceCell(r)}</TableCell>
+              <TableCell>{r.services}</TableCell>
+              <TableCell>{typeLabel(r.type)}</TableCell>
+              <TableCell className="text-right tabular-nums">{benefit(r.benefitAmount)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

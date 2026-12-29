@@ -350,6 +350,10 @@ namespace Krios.Services.Krios
                 };
                 await InsertTransaction(db, invoice);
 
+                var membershipSale = MembershipUsageRecorder.IsMembershipSale(req.lines);
+                if (!membershipSale && quote.membershipDiscount > 0)
+                    await RecordMembershipUsageTransaction(db, req, customer, invoice, effLocation, today);
+
                 foreach (var line in req.lines.Where(l => l.staffId > 0 || !string.IsNullOrWhiteSpace(l.staff)))
                 {
                     var staffRows = await staffService.SelectTransaction(db, new StaffSelectReq { orgId = req.orgId });
@@ -428,8 +432,12 @@ namespace Krios.Services.Krios
                     if (earned.ok) runningPoints = earned.balanceAfter;
                 }
 
-                customer.lastVisit = today;
-                customer.totalVisits += 1;
+                // Buying a membership plan is not a service visit.
+                if (!membershipSale)
+                {
+                    customer.lastVisit = today;
+                    customer.totalVisits += 1;
+                }
                 customer.points = runningPoints;
                 await customerService.UpdateTransaction(db, customer);
 
@@ -481,6 +489,43 @@ namespace Krios.Services.Krios
             }
         }
 
+        /// <summary>Writes membership visit-history rows (free services and membership discounts) for a paid bill.</summary>
+        private async Task RecordMembershipUsageTransaction(
+            IDb db, InvoiceCompleteSaleReq req, Customer customer, Invoice invoice, long locationId, DateTime today)
+        {
+            var memberships = await membershipService.SelectTransaction(db, new MembershipSelectReq { orgId = req.orgId });
+            var mem = MembershipBenefitCalculator.ResolveLiveMembership(memberships, customer);
+            if (mem == null) return;
+            var plans = await membershipPlanService.SelectTransaction(db, new MembershipPlanSelectReq { orgId = req.orgId });
+            var plan = plans.FirstOrDefault(p => p.id == mem.planId) ?? plans.FirstOrDefault(p => p.name == mem.plan);
+            var services = await serviceService.SelectTransaction(db, new ServiceSelectReq { orgId = req.orgId });
+            var usage = await membershipUsageService.SelectTransaction(db, new MembershipUsageSelectReq
+            {
+                orgId = req.orgId,
+                customerId = customer.id,
+            });
+            var lines = MembershipUsageRecorder.Describe(mem, plan, usage, services, req.lines);
+            foreach (var line in lines)
+            {
+                await membershipUsageService.InsertTransaction(db, new MembershipUsage
+                {
+                    orgId = req.orgId,
+                    locationId = locationId,
+                    customerId = customer.id,
+                    membershipId = mem.id,
+                    planId = plan?.id ?? mem.planId,
+                    invoiceId = invoice.id,
+                    serviceId = line.serviceId,
+                    serviceName = line.serviceName,
+                    quantity = line.quantity,
+                    type = line.type,
+                    benefitAmount = line.amount,
+                    status = "Active",
+                    usedOn = today,
+                });
+            }
+        }
+
         public async Task<InvoiceRefundRes> Refund(InvoiceRefundReq req)
         {
             using IDb db = await dbprovider.GetDb();
@@ -515,6 +560,14 @@ namespace Krios.Services.Krios
 
                 invoice.status = "Refunded";
                 await UpdateTransaction(db, invoice);
+                await MembershipUsageRecorder.EnsureSchema(db);
+                var usageOff = db.GetCommand(@"
+                    UPDATE ""membershipUsage"" SET status = 'Inactive', updatedon = @updatedon
+                    WHERE ""invoiceId"" = @invoiceId AND ""orgId"" = @orgId");
+                db.AddParameter(usageOff, "updatedon", DbTypes.Types.Date).Value = DateTime.UtcNow.Date;
+                db.AddParameter(usageOff, "invoiceId", DbTypes.Types.Long).Value = invoice.id;
+                db.AddParameter(usageOff, "orgId", DbTypes.Types.Long).Value = invoice.orgId;
+                await db.ExecuteNonQuery(usageOff);
                 await db.CommitTransaction();
                 return new InvoiceRefundRes { success = true };
             }

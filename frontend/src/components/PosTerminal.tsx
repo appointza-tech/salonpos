@@ -1,4 +1,5 @@
 import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
+import { membershipPlanBenefitLabel } from "@/pages/Memberships/membership-visit-history";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, UserCheck, Plus, Minus, Trash2, Receipt, Send, X, CalendarCheck, CreditCard, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -1428,7 +1429,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               {visitProgress && visitProgress.limit > 0
                 ? ` · ${visitProgress.remaining}/${visitProgress.limit} visits left`
                 : visitProgress && visitProgress.limit === 0
-                  ? " · unlimited visits"
+                  ? ` · ${membershipPlanBenefitLabel(membershipPlan) ?? "unlimited visits"}`
                   : ""}
             </p>
             {membershipBenefit.notes.length > 0 ? (

@@ -33,7 +33,7 @@ namespace Krios.Utils
                 string.Equals(s.name?.Trim(), t, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static bool LineMatchesSpec(InvoiceBillLine line, string? spec, List<Service> services)
+        internal static bool LineMatchesSpec(InvoiceBillLine line, string? spec, List<Service> services)
         {
             var tokens = ParseMatchList(spec).ToList();
             if (tokens.Count == 0) return false;
@@ -49,7 +49,7 @@ namespace Krios.Utils
         {
             var total = usage
                 .Where(u => u.membershipId == membershipId
-                    && string.Equals(u.type, "Included", StringComparison.OrdinalIgnoreCase))
+                    && MembershipUsageRecorder.IsIncludedType(u.type))
                 .Sum(u => u.quantity);
             return (long)Math.Round(total, 0);
         }
@@ -67,7 +67,7 @@ namespace Krios.Utils
             if (!IsLive(mem, on)) return 0;
 
             var limit = (long)Math.Max(0, plan.includedLimit);
-            var hasHistory = usage.Any(u => u.membershipId == mem.id);
+            var hasHistory = usage.Any(u => u.membershipId == mem.id && MembershipUsageRecorder.IsIncludedType(u.type));
             var usedFromHistory = IncludedUsed(usage, mem.id);
             var used = hasHistory ? usedFromHistory : mem.used;
             var remaining = limit <= 0 ? long.MaxValue : Math.Max(0, limit - used);

@@ -3,6 +3,7 @@ import type { Db, Row } from "@/store";
 import { getCustomerById } from "@/pages/Customers/customer-lookup";
 import { getCustomerLoyaltyBalance } from "@/pages/Loyalty/loyalty-service";
 import { includedUsed, isMembershipLive, planForEnrollment } from "@/pages/Memberships/membership";
+import { membershipPlanBenefitLabel } from "@/pages/Memberships/membership-visit-history";
 import { resolveAppointmentCustomerId } from "@/pages/Appointments/appointment-resolve";
 
 export type CustomerMembershipDetail = {
@@ -134,6 +135,11 @@ export function buildCustomerDetail(db: Db, customerId: EntityId): CustomerDetai
 }
 
 export function membershipAvailabilityLabel(detail: CustomerMembershipDetail) {
+  const hasIncluded = String(detail.plan?.["includedMatch"] ?? "").trim().length > 0;
+  if (!hasIncluded) {
+    const label = membershipPlanBenefitLabel(detail.plan, detail.isLive);
+    if (label) return label;
+  }
   if (detail.includedLimit === 0) {
     return detail.isLive ? "Unlimited included services" : "Unlimited plan (inactive)";
   }

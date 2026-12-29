@@ -1087,4 +1087,7 @@ CREATE TABLE IF NOT EXISTS "invoiceSeries" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_invoice_series_org_prefix_fy ON "invoiceSeries" ("orgId", prefix, fy);
 
+-- Membership visit history: benefit value per usage row (additive)
+ALTER TABLE "membershipUsage" ADD COLUMN IF NOT EXISTS "benefitAmount" NUMERIC DEFAULT 0;
+
 COMMIT;
