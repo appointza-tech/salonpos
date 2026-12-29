@@ -17,6 +17,10 @@ import {
   resolveServiceFromToken,
   formatServiceSpec,
 } from "@/pages/Memberships/membership";
+import {
+  changeMembershipPlanOutlet,
+  membershipPlanServices,
+} from "@/pages/Memberships/membership-plan-services";
 import { useListView } from "@/list-view";
 import { recordMembershipPlanSale } from "@/pages/Memberships/membership-sale";
 import { useTenant } from "@/tenant";
@@ -225,6 +229,7 @@ export function Page() {
           }}
           newButtonLabel="Create Membership plan"
           inlineEditable={["status", "price"]}
+          onOutletChange={(next) => changeMembershipPlanOutlet(next, allRows["services"] ?? [], orgId)}
           renderFormField={(field, editing, setEditing) => {
             if (field.name === "includedMatch") {
               return (
@@ -234,7 +239,8 @@ export function Page() {
                   hint="These services are 100% free at POS, until the visit limit is used."
                   value={String(editing[field.name] ?? "")}
                   onChange={(v) => setEditing({ ...editing, [field.name]: v })}
-                  services={orgServices}
+                  services={membershipPlanServices(orgServices, editing, orgId)}
+                  lookupServices={allRows["services"] ?? []}
                 />
               );
             }
@@ -263,7 +269,8 @@ export function Page() {
                   hint="These services get the % off below. They are not free."
                   value={String(editing[field.name] ?? "")}
                   onChange={(v) => setEditing({ ...editing, [field.name]: v })}
-                  services={orgServices}
+                  services={membershipPlanServices(orgServices, editing, orgId)}
+                  lookupServices={allRows["services"] ?? []}
                 />
               );
             }
