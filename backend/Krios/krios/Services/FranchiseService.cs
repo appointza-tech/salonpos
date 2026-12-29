@@ -45,10 +45,7 @@ namespace Krios.Services.Krios
             await InvoiceNumbering.EnsureSchema(db);
             if (req.orgId > 0)
                 await EnsureOutletLocations(db, req.orgId);
-            const string query = @"
-                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, ""invoicePrefix"", createdby, createdon, updatedby, updatedon
-                FROM franchises
-            ";
+            var query = FranchiseSelectSql(InvoiceNumbering.FranchisePrefixColumnAvailable);
 
             var qb = querybuilderprovider.GetQueryBuilder(query);
 
@@ -69,9 +66,21 @@ namespace Krios.Services.Krios
             var command = qb.GetCommand(db);
 
             var result = new List<Franchise>();
-            using DbDataReader reader = await db.Execute(command);
-            while (await reader.ReadAsync())
-                result.Add(Map(reader));
+            try
+            {
+                using DbDataReader reader = await db.Execute(command);
+                while (await reader.ReadAsync())
+                    result.Add(Map(reader));
+            }
+            catch (Exception ex) when (InvoiceNumbering.FranchisePrefixColumnAvailable && InvoiceNumbering.IsUndefinedColumn(ex))
+            {
+                // invoicePrefix missing on this database: read outlets without it (prefix shows empty).
+                result.Clear();
+                var fallback = BuildSelectCommand(db, req, FranchiseSelectSql(false));
+                using DbDataReader reader = await db.Execute(fallback);
+                while (await reader.ReadAsync())
+                    result.Add(Map(reader));
+            }
 
             return result;
         }
@@ -93,12 +102,13 @@ namespace Krios.Services.Krios
             await InvoiceNumbering.EnsureSchema(db);
             ValidateInvoicePrefix(entity);
             await CreateOutletLocation(db, entity);
-            const string query = @"
+            var withPrefix = InvoiceNumbering.FranchisePrefixColumnAvailable;
+            var query = @"
                 INSERT INTO franchises (
-                    ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, ""invoicePrefix"", createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status" + (withPrefix ? @", ""invoicePrefix""" : "") + @", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @name, @type, @address, @city, @state, @pincode, @owner, @phone, @gstin, @gstRate, @pricesIncludeGst, @royalty, @goLive, @status, @invoicePrefix, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @name, @type, @address, @city, @state, @pincode, @owner, @phone, @gstin, @gstRate, @pricesIncludeGst, @royalty, @goLive, @status" + (withPrefix ? ", @invoicePrefix" : "") + @", @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -137,7 +147,8 @@ namespace Krios.Services.Krios
             await InvoiceNumbering.EnsureSchema(db);
             ValidateInvoicePrefix(entity);
             await SyncOutletLocation(db, entity);
-            const string query = @"
+            var withPrefix = InvoiceNumbering.FranchisePrefixColumnAvailable;
+            var query = @"
                 UPDATE franchises SET
                     ""orgId"" = @orgId,
                     ""locationId"" = @locationId,
@@ -155,8 +166,8 @@ namespace Krios.Services.Krios
                     royalty = @royalty,
                     ""goLive"" = @goLive,
                     status = @status,
-                    ""invoicePrefix"" = @invoicePrefix,
-                    createdby = @createdby,
+" + (withPrefix ? @"                    ""invoicePrefix"" = @invoicePrefix,
+" : "") + @"                    createdby = @createdby,
                     createdon = @createdon,
                     updatedby = @updatedby,
                     updatedon = @updatedon
@@ -295,10 +306,9 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await InvoiceNumbering.EnsureSchema(db);
             var rows = new List<Franchise>();
-            var frCmd = db.GetCommand(@"
-                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, ""invoicePrefix"", createdby, createdon, updatedby, updatedon
-                FROM franchises
+            var frCmd = db.GetCommand(FranchiseSelectSql(InvoiceNumbering.FranchisePrefixColumnAvailable) + @"
                 WHERE ""orgId"" = @orgId AND status <> 'Inactive'
                 ORDER BY id");
             db.AddParameter(frCmd, "orgId", DbTypes.Types.Long).Value = orgId;
@@ -535,6 +545,30 @@ namespace Krios.Services.Krios
             {
                 // Column may already exist under another session; Map uses a safe reader.
             }
+        }
+
+        private static string FranchiseSelectSql(bool withPrefix) => @"
+                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, " + (withPrefix ? @"""invoicePrefix""" : @"'' AS ""invoicePrefix""") + @", createdby, createdon, updatedby, updatedon
+                FROM franchises
+            ";
+
+        private DbCommand BuildSelectCommand(IDb db, FranchiseSelectReq req, string query)
+        {
+            var qb = querybuilderprovider.GetQueryBuilder(query);
+            if (req.id > 0)
+                qb.AddParameter("id", "=", "id", req.id, DbTypes.Types.Long);
+            if (req.orgId > 0)
+                qb.AddParameter(@"""orgId""", "=", "orgId", req.orgId, DbTypes.Types.Long);
+            if (req.locationId > 0)
+                qb.AddParameter(@"""locationId""", "=", "locationId", req.locationId, DbTypes.Types.Long);
+            if (!string.IsNullOrWhiteSpace(req.status))
+                qb.AddParameter("status", "=", "status", req.status, DbTypes.Types.String);
+            else
+                qb.AddParameter("status", "<>", "status", "Inactive", DbTypes.Types.String);
+            if (!string.IsNullOrWhiteSpace(req.search))
+                qb.AddParameter("name", "ILIKE", "search", "%" + req.search + "%", DbTypes.Types.String);
+            qb.AddOrderBy(QueryBuilder.Order.ASC, "id");
+            return qb.GetCommand(db);
         }
 
         private static string ReadString(DbDataReader reader, string column)

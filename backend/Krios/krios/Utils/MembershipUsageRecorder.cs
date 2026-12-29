@@ -1,5 +1,6 @@
 
 using Krios.Models.Krios;
+using System.Data.Common;
 
 namespace Krios.Utils
 {
@@ -17,12 +18,61 @@ namespace Krios.Utils
     {
         private static bool schemaReady;
 
+        /// <summary>False only when "benefitAmount" is missing and could not be added.</summary>
+        public static bool BenefitAmountColumnAvailable { get; private set; } = true;
+
+        /// <summary>
+        /// Adds membershipUsage."benefitAmount" when missing. Never throws, so a database user without
+        /// ALTER rights cannot break visit history, sales or refunds. Ready is set only after success.
+        /// </summary>
         public static async Task EnsureSchema(IDb db)
         {
             if (schemaReady) return;
-            await db.ExecuteNonQuery(db.GetCommand(
-                @"ALTER TABLE ""membershipUsage"" ADD COLUMN IF NOT EXISTS ""benefitAmount"" NUMERIC DEFAULT 0;"));
-            schemaReady = true;
+            try
+            {
+                var ok = await ColumnExists(db);
+                if (!ok)
+                {
+                    var inTx = db.GetCommand("SELECT 1").Transaction != null;
+                    const string sp = "krios_membership_usage_ddl";
+                    if (inTx)
+                    {
+                        try { await db.ExecuteNonQuery(db.GetCommand("SAVEPOINT " + sp)); }
+                        catch { inTx = false; }
+                    }
+                    try
+                    {
+                        await db.ExecuteNonQuery(db.GetCommand(
+                            @"ALTER TABLE ""membershipUsage"" ADD COLUMN IF NOT EXISTS ""benefitAmount"" NUMERIC DEFAULT 0;"));
+                        if (inTx) await db.ExecuteNonQuery(db.GetCommand("RELEASE SAVEPOINT " + sp));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[MembershipUsage] add benefitAmount failed: " + ex.Message);
+                        if (inTx)
+                        {
+                            try { await db.ExecuteNonQuery(db.GetCommand("ROLLBACK TO SAVEPOINT " + sp)); } catch { }
+                        }
+                    }
+                    ok = await ColumnExists(db);
+                }
+                BenefitAmountColumnAvailable = ok;
+                if (ok) schemaReady = true;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("[MembershipUsage] schema check failed: " + ex.Message);
+            }
+        }
+
+        private static async Task<bool> ColumnExists(IDb db)
+        {
+            var cmd = db.GetCommand(@"
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = ANY (current_schemas(false)) AND table_name = 'membershipUsage' AND column_name = 'benefitAmount'
+                LIMIT 1");
+            using var reader = await db.Execute(cmd);
+            return await reader.ReadAsync();
         }
 
         /// <summary>True for membership plan sale invoices (line "Membership · plan").</summary>

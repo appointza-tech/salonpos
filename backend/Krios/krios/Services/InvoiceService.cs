@@ -90,10 +90,10 @@ namespace Krios.Services.Krios
         {
             await EnsureInvoiceDiscountColumns(db);
             await InvoiceNumbering.EnsureSchema(db);
-            const string query = @"
+            var query = @"
                 SELECT id, ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                        ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""invoiceNo""
+                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", " + InvoiceNoSelectExpr() + @"
                 FROM invoices
             ";
 
@@ -114,9 +114,21 @@ namespace Krios.Services.Krios
             var command = qb.GetCommand(db);
 
             var result = new List<Invoice>();
-            using DbDataReader reader = await db.Execute(command);
-            while (await reader.ReadAsync())
-                result.Add(Map(reader));
+            try
+            {
+                using DbDataReader reader = await db.Execute(command);
+                while (await reader.ReadAsync())
+                    result.Add(Map(reader));
+            }
+            catch (Exception ex) when (InvoiceNumbering.InvoiceNoColumnAvailable && InvoiceNumbering.IsUndefinedColumn(ex))
+            {
+                // invoiceNo missing on this database: read invoices without it (display falls back to INV-{id}).
+                result.Clear();
+                var fallback = BuildSelectCommand(db, req, query.Replace(InvoiceNoSelectExpr(), InvoiceNoSelectExpr(false)));
+                using DbDataReader reader = await db.Execute(fallback);
+                while (await reader.ReadAsync())
+                    result.Add(Map(reader));
+            }
 
             return result;
         }
@@ -146,16 +158,17 @@ namespace Krios.Services.Krios
             await EnsureInvoiceDiscountColumns(db);
             await EnsureInvoiceClientRequestColumn(db);
             await InvoiceNumbering.AssignBeforeInsert(db, entity);
-            const string query = @"
+            var withNo = InvoiceNumbering.InvoiceNoColumnAvailable;
+            var query = @"
                 INSERT INTO invoices (
                     ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                     ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                    ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""clientRequestId"", ""invoiceNo""
+                    ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""clientRequestId""" + (withNo ? @", ""invoiceNo""" : "") + @"
                 )
                 VALUES (
                     @orgId, @locationId, @customer, @outlet, @date, @items, @subtotal, @discount,
                     @membershipDiscount, @couponDiscount, @rewardDiscount, @pointsValue,
-                    @gstRate, @tax, @total, @payment, @status, @createdby, @createdon, @updatedby, @updatedon, @customerId, @membershipId, @clientRequestId, @invoiceNo
+                    @gstRate, @tax, @total, @payment, @status, @createdby, @createdon, @updatedby, @updatedon, @customerId, @membershipId, @clientRequestId" + (withNo ? ", @invoiceNo" : "") + @"
                 )
                 RETURNING id;
             ";
@@ -986,10 +999,10 @@ namespace Krios.Services.Krios
         {
             await EnsureInvoiceClientRequestColumn(db);
             await InvoiceNumbering.EnsureSchema(db);
-            const string query = @"
+            var query = @"
                 SELECT id, ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                        ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""invoiceNo""
+                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", " + InvoiceNoSelectExpr() + @"
                 FROM invoices
                 WHERE ""orgId"" = @orgId AND ""clientRequestId"" = @clientRequestId
                 LIMIT 1";
@@ -1027,6 +1040,27 @@ namespace Krios.Services.Krios
         {
             var value = reader[column];
             return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+        }
+
+        private static string InvoiceNoSelectExpr() => InvoiceNoSelectExpr(InvoiceNumbering.InvoiceNoColumnAvailable);
+
+        private static string InvoiceNoSelectExpr(bool available) => available ? @"""invoiceNo""" : @"'' AS ""invoiceNo""";
+
+        private DbCommand BuildSelectCommand(IDb db, InvoiceSelectReq req, string query)
+        {
+            var qb = querybuilderprovider.GetQueryBuilder(query);
+            if (req.id > 0)
+                qb.AddParameter("id", "=", "id", req.id, DbTypes.Types.Long);
+            if (req.orgId > 0)
+                qb.AddParameter(@"""orgId""", "=", "orgId", req.orgId, DbTypes.Types.Long);
+            if (req.locationId > 0)
+                qb.AddParameter(@"""locationId""", "=", "locationId", req.locationId, DbTypes.Types.Long);
+            if (!string.IsNullOrWhiteSpace(req.status))
+                qb.AddParameter("status", "=", "status", req.status, DbTypes.Types.String);
+            else
+                qb.AddParameter("status", "<>", "status", "Inactive", DbTypes.Types.String);
+            qb.AddOrderBy(QueryBuilder.Order.DESC, "id");
+            return qb.GetCommand(db);
         }
 
         private static string ReadStringOptional(DbDataReader reader, string column)

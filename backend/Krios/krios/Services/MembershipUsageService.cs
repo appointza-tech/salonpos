@@ -30,8 +30,8 @@ namespace Krios.Services.Krios
         public async Task<List<MembershipUsage>> SelectTransaction(IDb db, MembershipUsageSelectReq req)
         {
             await MembershipUsageRecorder.EnsureSchema(db);
-            const string query = @"
-                SELECT id, ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn"", ""benefitAmount"", createdby, createdon, updatedby, updatedon
+            var query = @"
+                SELECT id, ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn"", " + (MembershipUsageRecorder.BenefitAmountColumnAvailable ? @"""benefitAmount""" : @"0 AS ""benefitAmount""") + @", createdby, createdon, updatedby, updatedon
                 FROM ""membershipUsage""
             ";
 
@@ -72,12 +72,13 @@ namespace Krios.Services.Krios
         public async Task InsertTransaction(IDb db, MembershipUsage entity)
         {
             await MembershipUsageRecorder.EnsureSchema(db);
-            const string query = @"
+            var withBenefit = MembershipUsageRecorder.BenefitAmountColumnAvailable;
+            var query = @"
                 INSERT INTO ""membershipUsage"" (
-                    ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn"", ""benefitAmount"", createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn""" + (withBenefit ? @", ""benefitAmount""" : "") + @", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @customerId, @membershipId, @planId, @invoiceId, @serviceId, @serviceName, @quantity, @type, @status, @usedOn, @benefitAmount, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @customerId, @membershipId, @planId, @invoiceId, @serviceId, @serviceName, @quantity, @type, @status, @usedOn" + (withBenefit ? ", @benefitAmount" : "") + @", @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
