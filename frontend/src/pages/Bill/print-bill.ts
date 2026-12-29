@@ -1,3 +1,4 @@
+import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
 import { salonLogoUrl } from "@/brand";
 import {
   clampLogoSize,
@@ -466,7 +467,7 @@ export function printInvoiceRow(
   return printSalonBill({
     settings,
     salonName,
-    billNo: invoiceDisplayId(row.id, settings.invoicePrefix),
+    billNo: invoiceNumberOf(row, settings.invoicePrefix),
     date: formatBillDate(String(row["date"] ?? "")),
     lines: linesFromInvoice(row, settings.defaultGstRate, pricesIncludeGst),
     payment: String(row["payment"] || "Cash"),

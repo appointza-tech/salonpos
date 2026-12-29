@@ -89,10 +89,11 @@ namespace Krios.Services.Krios
         public async Task<List<Invoice>> SelectTransaction(IDb db, InvoiceSelectReq req)
         {
             await EnsureInvoiceDiscountColumns(db);
+            await InvoiceNumbering.EnsureSchema(db);
             const string query = @"
                 SELECT id, ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                        ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId""
+                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""invoiceNo""
                 FROM invoices
             ";
 
@@ -124,7 +125,19 @@ namespace Krios.Services.Krios
         {
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
-            await InsertTransaction(db, entity);
+            await InvoiceNumbering.EnsureSchema(db);
+            // Number allocation and insert commit together.
+            await db.BeginTransaction();
+            try
+            {
+                await InsertTransaction(db, entity);
+                await db.CommitTransaction();
+            }
+            catch
+            {
+                await db.RollbackTransaction();
+                throw;
+            }
             return entity;
         }
 
@@ -132,16 +145,17 @@ namespace Krios.Services.Krios
         {
             await EnsureInvoiceDiscountColumns(db);
             await EnsureInvoiceClientRequestColumn(db);
+            await InvoiceNumbering.AssignBeforeInsert(db, entity);
             const string query = @"
                 INSERT INTO invoices (
                     ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                     ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                    ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""clientRequestId""
+                    ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""clientRequestId"", ""invoiceNo""
                 )
                 VALUES (
                     @orgId, @locationId, @customer, @outlet, @date, @items, @subtotal, @discount,
                     @membershipDiscount, @couponDiscount, @rewardDiscount, @pointsValue,
-                    @gstRate, @tax, @total, @payment, @status, @createdby, @createdon, @updatedby, @updatedon, @customerId, @membershipId, @clientRequestId
+                    @gstRate, @tax, @total, @payment, @status, @createdby, @createdon, @updatedby, @updatedon, @customerId, @membershipId, @clientRequestId, @invoiceNo
                 )
                 RETURNING id;
             ";
@@ -157,9 +171,12 @@ namespace Krios.Services.Krios
             var cmd = db.GetCommand(query);
             Bind(cmd, db, entity, includeId: false);
 
-            using var reader = await db.Execute(cmd);
-            if (await reader.ReadAsync())
-                entity.id = Convert.ToInt64(reader["id"]);
+            using (var reader = await db.Execute(cmd))
+            {
+                if (await reader.ReadAsync())
+                    entity.id = Convert.ToInt64(reader["id"]);
+            }
+            await InvoiceNumbering.StoreLegacyNumber(db, entity);
         }
 
         public async Task<Invoice> Update(Invoice entity)
@@ -877,6 +894,7 @@ namespace Krios.Services.Krios
                 updatedon = ReadDate(reader, "updatedon"),
                 customerId = ReadLong(reader, "customerId"),
                 membershipId = ReadLong(reader, "membershipId"),
+                invoiceNo = ReadStringOptional(reader, "invoiceNo"),
             };
         }
 
@@ -908,15 +926,17 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "customerId", DbTypes.Types.Long).Value = entity.customerId;
             db.AddParameter(cmd, "membershipId", DbTypes.Types.Long).Value = entity.membershipId;
             db.AddParameter(cmd, "clientRequestId", DbTypes.Types.String).Value = entity.clientRequestId ?? "";
+            db.AddParameter(cmd, "invoiceNo", DbTypes.Types.String).Value = entity.invoiceNo ?? "";
         }
 
         private async Task<Invoice?> FindByClientRequestIdTransaction(IDb db, long orgId, string clientRequestId)
         {
             await EnsureInvoiceClientRequestColumn(db);
+            await InvoiceNumbering.EnsureSchema(db);
             const string query = @"
                 SELECT id, ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                        ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId""
+                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""invoiceNo""
                 FROM invoices
                 WHERE ""orgId"" = @orgId AND ""clientRequestId"" = @clientRequestId
                 LIMIT 1";
@@ -954,6 +974,20 @@ namespace Krios.Services.Krios
         {
             var value = reader[column];
             return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+        }
+
+        private static string ReadStringOptional(DbDataReader reader, string column)
+        {
+            try
+            {
+                var ord = reader.GetOrdinal(column);
+                var value = reader.GetValue(ord);
+                return value == DBNull.Value ? "" : value?.ToString() ?? "";
+            }
+            catch (IndexOutOfRangeException)
+            {
+                return "";
+            }
         }
 
         private static decimal ReadDecimalOptional(DbDataReader reader, string column)

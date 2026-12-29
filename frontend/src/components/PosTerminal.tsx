@@ -1,3 +1,4 @@
+import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, UserCheck, Plus, Minus, Trash2, Receipt, Send, X, CalendarCheck, CreditCard, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -700,7 +701,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       billSettings.address || "",
       billSettings.landmark || "",
       [billSettings.city, billSettings.pincode].filter(Boolean).join("-"),
-      `Receipt ${invoiceDisplayId(inv.id, billSettings.invoicePrefix)}`,
+      `Receipt ${invoiceNumberOf(inv, billSettings.invoicePrefix)}`,
       "",
       lines,
       "",
@@ -835,7 +836,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         settings: billSettings,
         salonName: org.name,
         logo: org.logo,
-        billNo: invoiceDisplayId(invoice.id, billSettings.invoicePrefix),
+        billNo: invoiceNumberOf(invoice, billSettings.invoicePrefix),
         date: formatBillDate(String(invoice["date"] ?? "")),
         // Line amounts follow outlet GST mode (exclude = before tax; include = tax-in).
         lines: cart.map((l) => ({
@@ -1706,7 +1707,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               <p className="font-medium">{String(customer?.["name"] ?? bill["customer"] ?? "Guest")}</p>
               <p className="mt-1">
                 Invoice{" "}
-                <span className="font-mono">{invoiceDisplayId(bill.id, billSettings.invoicePrefix)}</span>
+                <span className="font-mono">{invoiceNumberOf(bill, billSettings.invoicePrefix)}</span>
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">{money(Number(bill["total"] ?? totals.total))}</p>
             </div>

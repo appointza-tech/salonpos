@@ -1074,4 +1074,17 @@ CREATE TABLE IF NOT EXISTS "refreshTokens" (
 
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_hash ON "refreshTokens" ("tokenHash");
 
+-- Per-outlet invoice numbering (additive, safe on existing databases)
+ALTER TABLE franchises ADD COLUMN IF NOT EXISTS "invoicePrefix" VARCHAR(16);
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS "invoiceNo" VARCHAR(32);
+
+CREATE TABLE IF NOT EXISTS "invoiceSeries" (
+  id BIGSERIAL PRIMARY KEY,
+  "orgId" BIGINT NOT NULL,
+  prefix VARCHAR(16) NOT NULL,
+  fy VARCHAR(8) NOT NULL,
+  "lastSeq" INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoice_series_org_prefix_fy ON "invoiceSeries" ("orgId", prefix, fy);
+
 COMMIT;

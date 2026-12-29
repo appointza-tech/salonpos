@@ -52,7 +52,8 @@ import { useCollection, useData, type Row } from "@/store";
 import { toRow } from "@/entity-row";
 import { voucherService } from "@/services/voucher.service";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { invoiceDisplayId, useBillSettings } from "@/pages/Settings/bill-settings";
+import { useBillSettings } from "@/pages/Settings/bill-settings";
+import { invoiceNumberById } from "@/pages/Invoices/invoice-number";
 import { useTenant } from "@/tenant";
 import { usePermissions } from "@/pages/Roles/permissions";
 import { useAuth } from "@/hooks/useAuth";
@@ -86,6 +87,7 @@ function issuedStatusLabel(c: LoyaltyCoupon) {
 }
 
 function IssuedInvoiceCell({ coupon }: { coupon: LoyaltyCoupon }) {
+  const { allRows } = useData();
   if (coupon.status !== "Redeemed") return <span className="text-muted-foreground">—</span>;
   const id = coupon.redeemedInvoiceId;
   const fromLabel = coupon.redeemedAt?.replace(/^Invoice\s+/i, "").trim() ?? "";
@@ -93,7 +95,7 @@ function IssuedInvoiceCell({ coupon }: { coupon: LoyaltyCoupon }) {
     fromLabel && !/^\d{4}-\d{2}-\d{2}/.test(fromLabel)
       ? fromLabel
       : id
-        ? invoiceDisplayId(id, undefined)
+        ? invoiceNumberById(allRows["invoices"], id)
         : "";
   if (!inv) return <span className="text-muted-foreground">—</span>;
   if (id) {

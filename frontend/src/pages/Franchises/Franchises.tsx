@@ -1,9 +1,16 @@
 import { useEffect } from "react";
 import { CrudPage, type ModuleDef } from "@/components/CrudPage";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCollection, type Row } from "@/store";
 import { useTenant } from "@/tenant";
+import {
+  buildInvoiceNumber,
+  indianFinancialYear,
+  normalizeOutletInvoicePrefix,
+  outletInvoicePrefixError,
+} from "@/pages/Invoices/invoice-number";
 
 const title = "Outlets";
 const description = "Manage outlets with address, ownership, GSTIN, GST % and royalty terms.";
@@ -42,6 +49,7 @@ const module: ModuleDef = {
     { name: "royalty", label: "Royalty %", type: "number", table: true },
     { name: "goLive", label: "Go-live date", type: "date", table: true },
     { name: "status", label: "Status", type: "select", options: ["Active", "Onboarding", "Suspended"], table: true, badge: true },
+    { name: "invoicePrefix", label: "Invoice prefix", table: true },
   ],
 };
 
@@ -52,6 +60,44 @@ function asIncludeFlag(value: unknown): "0" | "1" {
 function gstRateOf(row: Row | undefined): number {
   const n = Number(row?.["gstRate"]);
   return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function InvoicePrefixField({
+  editing,
+  setEditing,
+}: {
+  editing: Row;
+  setEditing: (row: Row) => void;
+}) {
+  const prefix = normalizeOutletInvoicePrefix(editing["invoicePrefix"]);
+  const error = outletInvoicePrefixError(prefix);
+  const example = prefix && !error ? buildInvoiceNumber(prefix, indianFinancialYear(new Date()), 1) : "";
+  return (
+    <div>
+      <Label htmlFor="invoicePrefix">Invoice prefix</Label>
+      <Input
+        id="invoicePrefix"
+        className="mt-1.5 uppercase"
+        maxLength={5}
+        placeholder="e.g. DZ"
+        value={String(editing["invoicePrefix"] ?? "")}
+        onChange={(e) => setEditing({ ...editing, invoicePrefix: e.target.value.toUpperCase() })}
+      />
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        Optional. New invoices of this outlet get their own series: PREFIX/financial year/number
+        {example ? (
+          <>
+            , e.g. <span className="font-mono">{example}</span>
+          </>
+        ) : (
+          ", e.g. DZ/26-27/0001"
+        )}
+        . Up to 5 characters: capital letters, digits, - and /. Leave blank to keep INV-55 style numbers.
+        Existing invoices are not changed.
+      </p>
+      {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
+    </div>
+  );
 }
 
 function GstPriceModeField({
@@ -149,10 +195,12 @@ export function Page() {
         return asIncludeFlag(row["pricesIncludeGst"]) === "1" ? "Include GST" : "Exclude GST";
       }}
       renderFormField={(field, editing, setEditing) => {
+        if (field.name === "invoicePrefix") return <InvoicePrefixField editing={editing} setEditing={setEditing} />;
         if (field.name !== "pricesIncludeGst") return undefined;
         if (gstRateOf(editing) <= 0) return null;
         return <GstPriceModeField editing={editing} setEditing={setEditing} />;
       }}
+      validate={(row) => outletInvoicePrefixError(row["invoicePrefix"])}
       prepareNew={(row) => ({
         ...row,
         locationId: 0,
@@ -173,6 +221,7 @@ export function Page() {
           gstin,
           gstRate: gstin ? 5 : 0,
           pricesIncludeGst: gstin ? 1 : 0,
+          invoicePrefix: normalizeOutletInvoicePrefix(row["invoicePrefix"]),
         };
       }}
       onSaved={() => {

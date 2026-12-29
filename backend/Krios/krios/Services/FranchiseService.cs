@@ -42,10 +42,11 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await InvoiceNumbering.EnsureSchema(db);
             if (req.orgId > 0)
                 await EnsureOutletLocations(db, req.orgId);
             const string query = @"
-                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, ""invoicePrefix"", createdby, createdon, updatedby, updatedon
                 FROM franchises
             ";
 
@@ -89,13 +90,15 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await InvoiceNumbering.EnsureSchema(db);
+            ValidateInvoicePrefix(entity);
             await CreateOutletLocation(db, entity);
             const string query = @"
                 INSERT INTO franchises (
-                    ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, ""invoicePrefix"", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @name, @type, @address, @city, @state, @pincode, @owner, @phone, @gstin, @gstRate, @pricesIncludeGst, @royalty, @goLive, @status, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @name, @type, @address, @city, @state, @pincode, @owner, @phone, @gstin, @gstRate, @pricesIncludeGst, @royalty, @goLive, @status, @invoicePrefix, @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -131,6 +134,8 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await InvoiceNumbering.EnsureSchema(db);
+            ValidateInvoicePrefix(entity);
             await SyncOutletLocation(db, entity);
             const string query = @"
                 UPDATE franchises SET
@@ -150,6 +155,7 @@ namespace Krios.Services.Krios
                     royalty = @royalty,
                     ""goLive"" = @goLive,
                     status = @status,
+                    ""invoicePrefix"" = @invoicePrefix,
                     createdby = @createdby,
                     createdon = @createdon,
                     updatedby = @updatedby,
@@ -213,6 +219,7 @@ namespace Krios.Services.Krios
                 royalty = ReadDecimalSafe(reader, "royalty", 0),
                 goLive = ReadDate(reader, "goLive"),
                 status = reader["status"]?.ToString() ?? "",
+                invoicePrefix = ReadString(reader, "invoicePrefix"),
                 createdby = reader["createdby"]?.ToString() ?? "",
                 createdon = ReadDate(reader, "createdon"),
                 updatedby = reader["updatedby"]?.ToString() ?? "",
@@ -240,10 +247,19 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "royalty", DbTypes.Types.Decimal).Value = entity.royalty;
             db.AddParameter(cmd, "goLive", DbTypes.Types.Date).Value = entity.goLive ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
+            db.AddParameter(cmd, "invoicePrefix", DbTypes.Types.String).Value = entity.invoicePrefix ?? "";
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = entity.updatedby ?? "";
             db.AddParameter(cmd, "updatedon", DbTypes.Types.Date).Value = entity.updatedon ?? DateTime.UtcNow.Date;
+        }
+
+        private static void ValidateInvoicePrefix(Franchise entity)
+        {
+            entity.invoicePrefix = InvoiceNumbering.NormalizePrefix(entity.invoicePrefix);
+            if (!InvoiceNumbering.IsValidPrefix(entity.invoicePrefix))
+                throw new AppException(AppException.ErrorCodes.BadRequest,
+                    "Invoice prefix must be 1-5 characters: capital letters, digits, - or / only.");
         }
 
         private static void ApplyOutletGst(Franchise entity)
@@ -281,7 +297,7 @@ namespace Krios.Services.Krios
             await EnsurePricesIncludeGstColumn(db);
             var rows = new List<Franchise>();
             var frCmd = db.GetCommand(@"
-                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, ""invoicePrefix"", createdby, createdon, updatedby, updatedon
                 FROM franchises
                 WHERE ""orgId"" = @orgId AND status <> 'Inactive'
                 ORDER BY id");

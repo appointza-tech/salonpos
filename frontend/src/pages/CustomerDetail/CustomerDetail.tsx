@@ -1,3 +1,4 @@
+import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
@@ -415,7 +416,7 @@ export function CustomerDetailPage() {
             <ItemList
               items={invoices.map((inv) => ({
                 id: String(inv.id),
-                primary: `${String(inv.id)} · ₹${Number(inv["total"] ?? 0).toLocaleString("en-IN")}`,
+                primary: `${invoiceNumberOf(inv)} · ₹${Number(inv["total"] ?? 0).toLocaleString("en-IN")}`,
                 secondary: `${String(inv["date"] ?? "")} · ${String(inv["items"] ?? "")} · ${String(inv["status"] ?? "")}`,
               }))}
             />

@@ -1,3 +1,4 @@
+import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
 import { useMemo } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Eye, Printer } from "lucide-react";
@@ -67,7 +68,7 @@ export function Page() {
       db: allRows,
     });
     if (!ok) toast.error("Allow pop-ups to print this invoice");
-    else toast.message("Print dialog opened", { description: invoiceDisplayId(row.id, settings.invoicePrefix) });
+    else toast.message("Print dialog opened", { description: invoiceNumberOf(row, settings.invoicePrefix) });
   }
 
   return (
@@ -82,12 +83,12 @@ export function Page() {
       }
       resolveOutletName={(row) => invoiceOutletName(row, org.locations, locName)}
       displayValue={(field, row) => {
-        if (field.name === "id") return invoiceDisplayId(row.id, settings.invoicePrefix);
+        if (field.name === "id") return invoiceNumberOf(row, settings.invoicePrefix);
         if (field.name === "outlet") return invoiceOutletName(row, org.locations, locName);
         return undefined;
       }}
       searchFields={(row) => {
-        const bill = invoiceDisplayId(row.id, settings.invoicePrefix);
+        const bill = invoiceNumberOf(row, settings.invoicePrefix);
         const phone = phoneByCustomerId.get(String(row["customerId"] ?? "")) ?? "";
         return [bill, phone].filter(Boolean);
       }}

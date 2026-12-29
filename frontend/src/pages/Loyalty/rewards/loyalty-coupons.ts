@@ -2,7 +2,8 @@ import type { EntityId } from "@/ids";
 import { sameId } from "@/ids";
 import type { Db, Row } from "@/store";
 import { customerDisplayName } from "@/pages/Customers/customer-lookup";
-import { invoiceDisplayId, type BillSettings } from "@/pages/Settings/bill-settings";
+import { type BillSettings } from "@/pages/Settings/bill-settings";
+import { invoiceNumberById } from "@/pages/Invoices/invoice-number";
 import { getRewardById } from "@/pages/Loyalty/loyalty-account";
 import { CUSTOMER_REWARDS } from "@/pages/Loyalty/rewards/customer-reward-service";
 import { resolvePoolCodeStatus } from "@/pages/Coupons/coupon-code-pool";
@@ -42,9 +43,9 @@ function invoiceRefFromRow(row: Row) {
   return "";
 }
 
-function redeemedInvoiceRef(row: Row, billSettings?: BillSettings) {
+function redeemedInvoiceRef(row: Row, billSettings?: BillSettings, db?: Db) {
   const ref = invoiceRefFromRow(row);
-  if (ref) return invoiceDisplayId(ref, billSettings?.invoicePrefix);
+  if (ref) return invoiceNumberById(db?.["invoices"], ref, billSettings?.invoicePrefix);
   const raw = String(row["redeemedAt"] ?? "").trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return "";
   const fromLabel = raw.replace(/^Invoice\s+/i, "").trim();
@@ -55,11 +56,11 @@ function redeemedInvoiceId(row: Row) {
   return invoiceRefFromRow(row);
 }
 
-function mapRedeemedAt(row: Row, billSettings?: BillSettings) {
+function mapRedeemedAt(row: Row, billSettings?: BillSettings, db?: Db) {
   if (String(row["status"] ?? "") !== "Redeemed" && String(row["status"] ?? "") !== "Used") {
     return { text: String(row["redeemedAt"] ?? ""), invoiceId: "" };
   }
-  const inv = redeemedInvoiceRef(row, billSettings);
+  const inv = redeemedInvoiceRef(row, billSettings, db);
   const raw = redeemedInvoiceId(row);
   return {
     text: inv ? `Invoice ${inv}` : "",
@@ -89,7 +90,7 @@ function mapSchemeVoucher(db: Db, row: Row, billSettings?: BillSettings): Loyalt
       : "Walk-in";
   const status: LoyaltyCouponStatus =
     poolStatus === "Used" ? "Redeemed" : poolStatus === "Expired" ? "Expired" : "Active";
-  const redeemed = mapRedeemedAt({ ...row, status }, billSettings);
+  const redeemed = mapRedeemedAt({ ...row, status }, billSettings, db);
   return {
     id: String(row.id),
     code: String(row["code"] ?? row.id),
@@ -111,7 +112,7 @@ function mapSchemeVoucher(db: Db, row: Row, billSettings?: BillSettings): Loyalt
 
 function mapOffer(db: Db, row: Row, billSettings?: BillSettings): LoyaltyCoupon {
   const customerId = String(row["customerId"] ?? "");
-  const redeemed = mapRedeemedAt(row, billSettings);
+  const redeemed = mapRedeemedAt(row, billSettings, db);
   return {
     id: String(row.id),
     code: String(row["couponCode"] ?? row.id),
@@ -133,7 +134,7 @@ function mapOffer(db: Db, row: Row, billSettings?: BillSettings): LoyaltyCoupon 
 
 function mapPartner(db: Db, row: Row, billSettings?: BillSettings): LoyaltyCoupon {
   const customerId = String(row["customerId"] ?? "");
-  const redeemed = mapRedeemedAt(row, billSettings);
+  const redeemed = mapRedeemedAt(row, billSettings, db);
   return {
     id: String(row.id),
     code: String(row["couponCode"] ?? row.id),
@@ -158,7 +159,7 @@ function mapWheel(db: Db, row: Row, billSettings?: BillSettings): LoyaltyCoupon 
   if (prizeType === "Bonus points" || prizeType === "No prize") return null;
   const customerId = String(row["customerId"] ?? "");
   const master = row["rewardId"] ? getRewardById(db, String(row["rewardId"])) : null;
-  const redeemed = mapRedeemedAt(row, billSettings);
+  const redeemed = mapRedeemedAt(row, billSettings, db);
   return {
     id: String(row.id),
     code: String(row["label"] ?? "").trim() || `Wheel #${row.id}`,
@@ -185,7 +186,7 @@ function mapScratch(db: Db, row: Row, billSettings?: BillSettings): LoyaltyCoupo
   if (prizeType === "Bonus points" || prizeType === "No prize") return null;
   const customerId = String(row["customerId"] ?? "");
   const master = row["rewardId"] ? getRewardById(db, String(row["rewardId"])) : null;
-  const redeemed = mapRedeemedAt(row, billSettings);
+  const redeemed = mapRedeemedAt(row, billSettings, db);
   return {
     id: String(row.id),
     code: String(row["label"] ?? "").trim() || `Scratch #${row.id}`,

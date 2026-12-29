@@ -1,3 +1,4 @@
+import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -143,7 +144,7 @@ export function InvoiceDetailPage() {
       </div>
 
       <header>
-        <h1 className="font-display text-2xl">{invoiceDisplayId(row.id, settings.invoicePrefix)}</h1>
+        <h1 className="font-display text-2xl">{invoiceNumberOf(row, settings.invoicePrefix)}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {String(row["customer"] ?? "")} · {String(row["outlet"] ?? "")} · {String(row["date"] ?? "").slice(0, 10)}
         </p>
