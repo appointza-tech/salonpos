@@ -270,7 +270,7 @@ namespace Krios.Services.Krios
             entity.invoicePrefix = InvoiceNumbering.NormalizePrefix(entity.invoicePrefix);
             if (!InvoiceNumbering.IsValidPrefix(entity.invoicePrefix))
                 throw new AppException(AppException.ErrorCodes.BadRequest,
-                    "Invoice prefix must be 1-5 characters: capital letters, digits, - or / only.");
+                    "Last invoice number used must be up to 16 characters: capital letters, digits, - or / only, and the next invoice number must fit within 16 characters.");
         }
 
         private static void ApplyOutletGst(Franchise entity)

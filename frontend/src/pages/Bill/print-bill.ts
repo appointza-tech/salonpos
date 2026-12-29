@@ -1,4 +1,4 @@
-import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
+import { invoiceNumberOf, resolveInvoiceNumber } from "@/pages/Invoices/invoice-number";
 import { salonLogoUrl } from "@/brand";
 import {
   clampLogoSize,
@@ -25,6 +25,9 @@ export type PrintBillInput = {
   salonName: string;
   logo?: string | null;
   billNo: string;
+  /** Invoice the receipt belongs to, used to print its stored number. */
+  invoiceId?: string | number;
+  invoiceNo?: string;
   date: string;
   /** Line amounts are before GST (exclusive). */
   lines: BillPreviewLine[];
@@ -208,7 +211,19 @@ function receiptHeaderHtml(input: PrintBillInput, name: string, cityLine: string
   return `${htmlIf(logo, `<img src="${escapeHtml(logo)}" alt="" />`)}${body}${gstLine}`;
 }
 
+export function receiptBillNumber(input: Pick<PrintBillInput, "billNo" | "invoiceId" | "invoiceNo" | "settings">): string {
+  if (String(input.invoiceNo ?? "").trim()) {
+    return invoiceNumberOf({ id: input.invoiceId, invoiceNo: input.invoiceNo }, input.settings.invoicePrefix);
+  }
+  if (String(input.billNo ?? "").trim()) return input.billNo;
+  if (input.invoiceId !== undefined && String(input.invoiceId).trim()) {
+    return invoiceNumberOf({ id: input.invoiceId }, input.settings.invoicePrefix);
+  }
+  return input.billNo;
+}
+
 export function buildReceiptHtml(input: PrintBillInput) {
+  const billNo = receiptBillNumber(input);
   const chargesGst = outletChargesGst(input.settings);
   const gstRate = chargesGst
     ? Number(input.gstRate ?? input.lines[0]?.gstRate ?? input.settings.defaultGstRate) || 5
@@ -302,7 +317,7 @@ export function buildReceiptHtml(input: PrintBillInput) {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Bill ${escapeHtml(input.billNo)}</title>
+  <title>Bill ${escapeHtml(billNo)}</title>
   <style>
     @page { size: 80mm auto; margin: 4mm; }
     html, body { margin: 0; padding: 0; background: #fff; color: #000; }
@@ -330,7 +345,7 @@ export function buildReceiptHtml(input: PrintBillInput) {
     ${headerHtml}
   </div>
   <div class="meta">
-    <span>Bill No: ${escapeHtml(input.billNo)}</span>
+    <span>Bill No: ${escapeHtml(billNo)}</span>
     <span>Date:${escapeHtml(input.date)}</span>
   </div>
   <table>
@@ -467,7 +482,7 @@ export function printInvoiceRow(
   return printSalonBill({
     settings,
     salonName,
-    billNo: invoiceNumberOf(row, settings.invoicePrefix),
+    billNo: resolveInvoiceNumber(row, db?.["invoices"], settings.invoicePrefix),
     date: formatBillDate(String(row["date"] ?? "")),
     lines: linesFromInvoice(row, settings.defaultGstRate, pricesIncludeGst),
     payment: String(row["payment"] || "Cash"),

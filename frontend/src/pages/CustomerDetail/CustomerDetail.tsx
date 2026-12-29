@@ -1,4 +1,4 @@
-import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
+import { invoiceNumberOf, invoiceReferenceNumber, loyaltyInvoiceReference } from "@/pages/Invoices/invoice-number";
 import { isMembershipSaleInvoice } from "@/pages/Memberships/membership-visit-history";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -328,7 +328,7 @@ export function CustomerDetailPage() {
                     {String(t["balanceBefore"])} → {String(t["balanceAfter"])}
                   </p>
                   <p className="mt-1 font-mono text-xs text-muted-foreground">
-                    {String(t["referenceId"] ?? t["invoiceId"] ?? "—")}
+                    {loyaltyInvoiceReference(allRows["invoices"], t, t["referenceId"] ?? t["invoiceId"] ?? "—")}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">{String(t["reason"] ?? t["source"] ?? "")}</p>
                 </div>
@@ -361,7 +361,7 @@ export function CustomerDetailPage() {
                     <TableCell className="text-xs">
                       {String(t["balanceBefore"])} → {String(t["balanceAfter"])}
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{String(t["referenceId"] ?? t["invoiceId"] ?? "—")}</TableCell>
+                    <TableCell className="font-mono text-xs">{loyaltyInvoiceReference(allRows["invoices"], t, t["referenceId"] ?? t["invoiceId"] ?? "—")}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{String(t["reason"] ?? t["source"] ?? "")}</TableCell>
                   </TableRow>
                 ))}
@@ -452,7 +452,7 @@ export function CustomerDetailPage() {
               items={products.map((p) => ({
                 id: String(p.id),
                 primary: `${String(p["skuName"] ?? p["skuId"] ?? p.id)} × ${Number(p["quantity"] ?? p["qtyOut"] ?? 1)}`,
-                secondary: `${String(p["date"] ?? "")} · ${String(p["type"])} · ${String(p["invoiceId"] ?? "")}`,
+                secondary: `${String(p["date"] ?? "")} · ${String(p["type"])} · ${invoiceReferenceNumber(allRows["invoices"], p["invoiceId"])}`,
               }))}
             />
           )}
@@ -481,7 +481,7 @@ export function CustomerDetailPage() {
                 items={offerRedemptions.map((r) => ({
                   id: String(r.id),
                   primary: String(r["offerTitle"] ?? r["offerId"] ?? "Offer"),
-                  secondary: `${String(r["status"] ?? "")} · ${String(r["issuedAt"] ?? "")}${r["invoiceId"] ? ` · ${String(r["invoiceId"])}` : ""}`,
+                  secondary: `${String(r["status"] ?? "")} · ${String(r["issuedAt"] ?? "")}${r["invoiceId"] ? ` · ${invoiceReferenceNumber(allRows["invoices"], r["invoiceId"])}` : ""}`,
                 }))}
               />
             </Section>

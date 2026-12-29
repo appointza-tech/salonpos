@@ -6,8 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useCollection, type Row } from "@/store";
 import { useTenant } from "@/tenant";
 import {
-  buildInvoiceNumber,
-  indianFinancialYear,
+  INVOICE_PREFIX_MAX,
+  nextInvoiceNumbers,
   normalizeOutletInvoicePrefix,
   outletInvoicePrefixError,
 } from "@/pages/Invoices/invoice-number";
@@ -49,7 +49,7 @@ const module: ModuleDef = {
     { name: "royalty", label: "Royalty %", type: "number", table: true },
     { name: "goLive", label: "Go-live date", type: "date", table: true },
     { name: "status", label: "Status", type: "select", options: ["Active", "Onboarding", "Suspended"], table: true, badge: true },
-    { name: "invoicePrefix", label: "Invoice prefix", table: true },
+    { name: "invoicePrefix", label: "Last invoice number used", table: true },
   ],
 };
 
@@ -71,29 +71,26 @@ function InvoicePrefixField({
 }) {
   const prefix = normalizeOutletInvoicePrefix(editing["invoicePrefix"]);
   const error = outletInvoicePrefixError(prefix);
-  const example = prefix && !error ? buildInvoiceNumber(prefix, indianFinancialYear(new Date()), 1) : "";
+  const example = prefix && !error ? nextInvoiceNumbers(prefix, 1)[0] : "";
   return (
     <div>
-      <Label htmlFor="invoicePrefix">Invoice prefix</Label>
+      <Label htmlFor="invoicePrefix">Last invoice number used</Label>
       <Input
         id="invoicePrefix"
         className="mt-1.5 uppercase"
-        maxLength={5}
-        placeholder="e.g. DZ"
+        maxLength={INVOICE_PREFIX_MAX}
+        placeholder="e.g. ABC123"
         value={String(editing["invoicePrefix"] ?? "")}
         onChange={(e) => setEditing({ ...editing, invoicePrefix: e.target.value.toUpperCase() })}
       />
       <p className="mt-1.5 text-xs text-muted-foreground">
-        Optional. New invoices of this outlet get their own series: PREFIX/financial year/number
-        {example ? (
-          <>
-            , e.g. <span className="font-mono">{example}</span>
-          </>
-        ) : (
-          ", e.g. DZ/26-27/0001"
-        )}
-        . Up to 5 characters: capital letters, digits, - and /. Leave blank to keep INV-55 style numbers.
-        Existing invoices are not changed.
+        Optional. Enter the last invoice number used, for example ABC123.
+        {" "}<span className="font-medium text-foreground">
+          Next bill: <span className="font-mono">{example || "ABC124"}</span>
+        </span>.
+        {" "}Each bill counts up by one and never resets. Without a trailing number, bills start at 0001.
+        The counter never goes backwards. Up to 16 characters: capital letters, digits, - and /.
+        Leave blank to keep INV-55 style numbers. Existing invoices are not changed.
       </p>
       {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
     </div>

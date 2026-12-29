@@ -1,8 +1,16 @@
+import { useInvoiceNumberRows } from "@/pages/Invoices/use-invoice-number-rows";
+import { invoiceReferenceNumber } from "@/pages/Invoices/invoice-number";
 import { CrudPage } from "@/components/CrudPage";
 
 export function RewardsPage() {
+  const invoiceNumbers = useInvoiceNumberRows();
   return (
     <CrudPage
+      displayValue={(field, row) =>
+        field.name === "invoiceId" && Number(row["invoiceId"] ?? 0) > 0
+          ? invoiceReferenceNumber(invoiceNumbers, row["invoiceId"])
+          : undefined
+      }
       module={{
         key: "customerRewards",
         title: "Customer rewards",

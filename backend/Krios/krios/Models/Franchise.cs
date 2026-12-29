@@ -20,7 +20,7 @@ namespace Krios.Models.Krios
         public decimal royalty { get; set; }
         public DateTime? goLive { get; set; }
         public string status { get; set; } = "";
-        /// <summary>Optional invoice prefix for this outlet. New invoices are numbered PREFIX/FY/0001.</summary>
+        /// <summary>Optional last invoice number used by this outlet, e.g. ABC123. New invoices count up from there (ABC124).</summary>
         public string invoicePrefix { get; set; } = "";
         public string createdby { get; set; } = "";
         public DateTime? createdon { get; set; }

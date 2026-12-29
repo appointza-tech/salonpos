@@ -391,6 +391,7 @@ export function usePostSale() {
         const quote = mergeQuote(res.quote, quoteSale(input, allRows, tenant));
         const invoice: Row = {
           id: String(res.invoice.id),
+          invoiceNo: res.invoice.invoiceNo ?? "",
           orgId: String(res.invoice.orgId || orgId),
           customerId: String(res.invoice.customerId),
           customer: res.invoice.customer,

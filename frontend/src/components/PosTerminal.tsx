@@ -1,4 +1,4 @@
-import { invoiceNumberOf } from "@/pages/Invoices/invoice-number";
+import { reprintInvoiceNumber, resolveInvoiceNumber } from "@/pages/Invoices/invoice-number";
 import { membershipPlanBenefitLabel } from "@/pages/Memberships/membership-visit-history";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, UserCheck, Plus, Minus, Trash2, Receipt, Send, X, CalendarCheck, CreditCard, Printer } from "lucide-react";
@@ -617,13 +617,28 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     setLastBill(readLastPosBill(org.orgId));
   }, [org.orgId]);
 
+  function lastBillNumber(snapshot: LastPosBill) {
+    return reprintInvoiceNumber(
+      snapshot.invoiceId,
+      snapshot.billNo,
+      allRows["invoices"],
+      snapshot.printPayload.settings?.invoicePrefix ?? billSettings.invoicePrefix,
+    );
+  }
+
   function reprintBill(snapshot: LastPosBill) {
-    const ok = printSalonBill(snapshot.printPayload);
+    const row = (allRows["invoices"] ?? []).find((i) => String(i.id) === snapshot.invoiceId);
+    const billNo = lastBillNumber(snapshot);
+    const ok = printSalonBill({
+      ...snapshot.printPayload,
+      billNo,
+      invoiceId: snapshot.invoiceId,
+      invoiceNo: String(row?.["invoiceNo"] || snapshot.printPayload.invoiceNo || ""),
+    });
     if (ok) {
-      toast.message("Print dialog opened", { description: snapshot.billNo });
+      toast.message("Print dialog opened", { description: billNo });
       return;
     }
-    const row = (allRows["invoices"] ?? []).find((i) => String(i.id) === snapshot.invoiceId);
     if (row) {
       const fromStore = printStoredInvoice(row, {
         orgRow,
@@ -633,7 +648,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         db: allRows,
       });
       if (fromStore) {
-        toast.message("Print dialog opened", { description: snapshot.billNo });
+        toast.message("Print dialog opened", { description: billNo });
         return;
       }
     }
@@ -702,7 +717,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
       billSettings.address || "",
       billSettings.landmark || "",
       [billSettings.city, billSettings.pincode].filter(Boolean).join("-"),
-      `Receipt ${invoiceNumberOf(inv, billSettings.invoicePrefix)}`,
+      `Receipt ${resolveInvoiceNumber(inv, allRows["invoices"], billSettings.invoicePrefix)}`,
       "",
       lines,
       "",
@@ -837,7 +852,9 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
         settings: billSettings,
         salonName: org.name,
         logo: org.logo,
-        billNo: invoiceNumberOf(invoice, billSettings.invoicePrefix),
+        billNo: resolveInvoiceNumber(invoice, allRows["invoices"], billSettings.invoicePrefix),
+        invoiceId: invoice.id,
+        invoiceNo: String(invoice["invoiceNo"] ?? ""),
         date: formatBillDate(String(invoice["date"] ?? "")),
         // Line amounts follow outlet GST mode (exclude = before tax; include = tax-in).
         lines: cart.map((l) => ({
@@ -1080,7 +1097,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
             <div className="min-w-0">
               <p className="truncate text-xs font-medium">{lastBill.customerName}</p>
               <p className="font-mono text-[11px] text-muted-foreground">
-                {lastBill.billNo} · {money(lastBill.total)}
+                {lastBillNumber(lastBill)} · {money(lastBill.total)}
               </p>
             </div>
             <Button
@@ -1708,7 +1725,7 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               <p className="font-medium">{String(customer?.["name"] ?? bill["customer"] ?? "Guest")}</p>
               <p className="mt-1">
                 Invoice{" "}
-                <span className="font-mono">{invoiceNumberOf(bill, billSettings.invoicePrefix)}</span>
+                <span className="font-mono">{resolveInvoiceNumber(bill, allRows["invoices"], billSettings.invoicePrefix)}</span>
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">{money(Number(bill["total"] ?? totals.total))}</p>
             </div>
@@ -1742,7 +1759,15 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               variant="outline"
               onClick={() => {
                 const payload = lastPrintRef.current;
-                const ok = payload ? printSalonBill(payload) : false;
+                const stored = (allRows["invoices"] ?? []).find((i) => String(i.id) === String(bill.id));
+                const ok = payload
+                  ? printSalonBill({
+                      ...payload,
+                      billNo: resolveInvoiceNumber(bill, allRows["invoices"], billSettings.invoicePrefix),
+                      invoiceId: bill.id,
+                      invoiceNo: String(bill["invoiceNo"] || stored?.["invoiceNo"] || ""),
+                    })
+                  : false;
                 if (!ok) toast.error("Could not open the print dialog");
               }}
             >

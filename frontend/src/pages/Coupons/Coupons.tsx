@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useInvoiceNumberRows, type InvoiceNumberRow } from "@/pages/Invoices/use-invoice-number-rows";
 
 const ISSUED_PAGE_SIZE = 50;
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -86,16 +87,23 @@ function issuedStatusLabel(c: LoyaltyCoupon) {
   return c.status;
 }
 
+const IssuedInvoicesContext = createContext<{ invoices: InvoiceNumberRow[]; prefix: string } | null>(null);
+
 function IssuedInvoiceCell({ coupon }: { coupon: LoyaltyCoupon }) {
   const { allRows } = useData();
+  const ctx = useContext(IssuedInvoicesContext);
+  const invoices = ctx?.invoices ?? allRows["invoices"];
   if (coupon.status !== "Redeemed") return <span className="text-muted-foreground">—</span>;
   const id = coupon.redeemedInvoiceId;
   const fromLabel = coupon.redeemedAt?.replace(/^Invoice\s+/i, "").trim() ?? "";
+  const stored = id ? (invoices ?? []).find((i) => String(i.id) === String(id)) : undefined;
   const inv =
-    fromLabel && !/^\d{4}-\d{2}-\d{2}/.test(fromLabel)
+    stored && String(stored.invoiceNo ?? "").trim()
+      ? invoiceNumberById(invoices, id, ctx?.prefix)
+      : fromLabel && !/^\d{4}-\d{2}-\d{2}/.test(fromLabel)
       ? fromLabel
       : id
-        ? invoiceNumberById(allRows["invoices"], id)
+        ? invoiceNumberById(invoices, id, ctx?.prefix)
         : "";
   if (!inv) return <span className="text-muted-foreground">—</span>;
   if (id) {
@@ -118,6 +126,7 @@ function CouponsPage() {
   const { rows: customers } = useCollection("customers");
   const { allRows, create: createRow, update: updateRow, reloadCollections } = useData();
   const { settings: billSettings } = useBillSettings();
+  const invoiceNumbers = useInvoiceNumberRows();
 
   useEffect(() => {
     void reloadCollections(["customers"]);
@@ -268,6 +277,7 @@ function CouponsPage() {
   }
 
   return (
+    <IssuedInvoicesContext.Provider value={{ invoices: invoiceNumbers, prefix: billSettings.invoicePrefix }}>
     <GrowthTabsLayout>
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -671,6 +681,7 @@ function CouponsPage() {
         </AlertDialog>
     </div>
     </GrowthTabsLayout>
+    </IssuedInvoicesContext.Provider>
   );
 }
 

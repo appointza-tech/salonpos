@@ -1,34 +1,39 @@
-
 import { describe, expect, it } from "vitest";
 import {
   buildInvoiceNumber,
-  indianFinancialYear,
   invoiceNumberById,
   invoiceNumberOf,
+  nextInvoiceNumbers,
   normalizeOutletInvoicePrefix,
   outletInvoicePrefixError,
+  splitInvoiceCode,
 } from "@/pages/Invoices/invoice-number";
 
 describe("invoice numbering", () => {
-  it("formats the Indian financial year (Apr-Mar)", () => {
-    expect(indianFinancialYear(new Date(2026, 11, 29))).toBe("26-27");
-    expect(indianFinancialYear(new Date(2027, 2, 31))).toBe("26-27");
-    expect(indianFinancialYear(new Date(2027, 3, 1))).toBe("27-28");
-    expect(indianFinancialYear(new Date(2099, 5, 1))).toBe("99-00");
+  it("starts after the last invoice number used", () => {
+    expect(nextInvoiceNumbers("abc123", 3)).toEqual(["ABC124", "ABC125", "ABC126"]);
+    expect(nextInvoiceNumbers("ABC009")).toEqual(["ABC010", "ABC011"]);
+    expect(nextInvoiceNumbers("ABC999")).toEqual(["ABC1000", "ABC1001"]);
   });
 
-  it("builds PREFIX/FY/seq padded to 4 digits within 16 chars", () => {
-    expect(buildInvoiceNumber("dz", "26-27", 1)).toBe("DZ/26-27/0001");
-    expect(buildInvoiceNumber("DZ1", "26-27", 12345)).toBe("DZ1/26-27/12345");
-    expect(buildInvoiceNumber("ABCDE", "26-27", 1).length).toBeLessThanOrEqual(16);
+  it("uses four digits when there is no trailing number", () => {
+    expect(nextInvoiceNumbers("AI")).toEqual(["AI0001", "AI0002"]);
+    expect(splitInvoiceCode("AI12")).toEqual({ text: "AI", last: 12n, width: 2 });
+    expect(buildInvoiceNumber("DZ-1/", 7)).toBe("DZ-1/0007");
   });
 
-  it("validates outlet prefixes", () => {
+  it("validates the last invoice number used", () => {
     expect(outletInvoicePrefixError("")).toBeNull();
     expect(outletInvoicePrefixError("dz")).toBeNull();
     expect(outletInvoicePrefixError("DZ-1/")).toBeNull();
+    expect(outletInvoicePrefixError("ABC123")).toBeNull();
+    expect(outletInvoicePrefixError("ABCDEFGHIJKL1234")).toBeNull();
+    expect(outletInvoicePrefixError("ABCDEFGHIJKLM1234")).not.toBeNull();
+    expect(outletInvoicePrefixError("ABCDEFGHIJKLM")).not.toBeNull();
+    expect(outletInvoicePrefixError("ABCDEFGHIJKLM999")).not.toBeNull();
+    expect(outletInvoicePrefixError("ABC2147483647")).not.toBeNull();
     expect(outletInvoicePrefixError("DZ 1")).not.toBeNull();
-    expect(outletInvoicePrefixError("ABCDEF")).not.toBeNull();
+    expect(outletInvoicePrefixError("DZ_1")).not.toBeNull();
     expect(normalizeOutletInvoicePrefix(" dz ")).toBe("DZ");
   });
 

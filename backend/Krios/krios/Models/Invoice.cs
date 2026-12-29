@@ -27,7 +27,7 @@ namespace Krios.Models.Krios
         public long customerId { get; set; }
         public long membershipId { get; set; }
         public string clientRequestId { get; set; } = "";
-        /// <summary>Stored invoice number. PREFIX/FY/seq for outlets with a prefix, INV-{id} otherwise. Empty on old invoices (UI falls back to INV-{id}).</summary>
+        /// <summary>Stored invoice number. running number for outlets with a configured last invoice number, INV-{id} otherwise. Empty on old invoices (UI falls back to INV-{id}).</summary>
         public string invoiceNo { get; set; } = "";
     }
 

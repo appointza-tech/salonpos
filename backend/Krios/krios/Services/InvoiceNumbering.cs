@@ -1,22 +1,29 @@
 using Krios.Models.Krios;
 using Krios.Utils;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Krios.Services.Krios
 {
     /// <summary>
-    /// Per-outlet invoice numbering. An outlet (franchises row) may set an invoicePrefix; its new invoices
-    /// are numbered {PREFIX}/{FY}/{seq} (Indian financial year, IST), e.g. DZ/26-27/0001.
+    /// Per-outlet invoice numbering. An outlet (franchises row) may set invoicePrefix to the last invoice
+    /// number used, e.g. ABC123; its new invoices count up from there (ABC124, ABC125) and never reset.
     /// Outlets without a prefix keep the legacy display number (INV-{id}).
     /// </summary>
     public static class InvoiceNumbering
     {
-        /// <summary>GST invoice numbers are at most 16 characters: PREFIX + "/" + "26-27" + "/" + "0001".</summary>
+        /// <summary>GST invoice numbers are at most 16 characters.</summary>
         public const int MaxInvoiceNoLength = 16;
-        public const int MaxPrefixLength = MaxInvoiceNoLength - 11;
+        public const int MaxPrefixLength = MaxInvoiceNoLength;
+
+        /// <summary>
+        /// Fixed value stored in invoiceSeries.fy for the running series. This keeps one counter per
+        /// (orgId, text part), separate from the old yearly series, without requiring any schema change.
+        /// </summary>
+        public const string RunningSeries = "RUNNING";
 
         private static bool schemaReady;
-        private static readonly Regex PrefixPattern = new("^[A-Z0-9/-]{1,10}$", RegexOptions.Compiled);
+        private static readonly Regex PrefixPattern = new(@"\A[A-Z0-9/-]{1,16}\z", RegexOptions.Compiled);
 
         /// <summary>Uppercases and trims. Empty stays empty (no prefix).</summary>
         public static string NormalizePrefix(string? raw) => (raw ?? "").Trim().ToUpperInvariant();
@@ -25,19 +32,32 @@ namespace Krios.Services.Krios
         {
             var p = NormalizePrefix(raw);
             if (p.Length == 0) return true;
-            return PrefixPattern.IsMatch(p) && p.Length <= MaxPrefixLength;
+            if (!PrefixPattern.IsMatch(p)) return false;
+            var parsed = Parse(p);
+            return parsed.last < int.MaxValue && Build(p, parsed.last + 1).Length <= MaxInvoiceNoLength;
         }
 
-        /// <summary>Indian financial year label for a date, e.g. 2026-12-29 -> "26-27", 2027-03-31 -> "26-27", 2027-04-01 -> "27-28".</summary>
-        public static string FinancialYear(DateTime istDate)
+        /// <summary>Splits ABC009 into ("ABC", 9, 3). Without trailing digits: ("AI", 0, 4).</summary>
+        public static (string text, long last, int width) Parse(string? prefix)
         {
-            var start = istDate.Month >= 4 ? istDate.Year : istDate.Year - 1;
-            return $"{start % 100:00}-{(start + 1) % 100:00}";
+            var p = NormalizePrefix(prefix);
+            var start = p.Length;
+            while (start > 0 && p[start - 1] >= '0' && p[start - 1] <= '9') start--;
+            var text = p.Substring(0, start);
+            var digits = p.Substring(start);
+            if (digits.Length == 0) return (text, 0, 4);
+            var last = long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : long.MaxValue;
+            return (text, last, digits.Length);
         }
 
-        public static string Build(string prefix, string fy, long seq)
+        /// <summary>Next number after the higher of the configured last-used value and the last issued value.</summary>
+        public static long NextNumber(string prefix, long lastIssued = 0) => Math.Max(Parse(prefix).last, lastIssued) + 1;
+
+        /// <summary>Formats the number, keeping the configured zero-padding width.</summary>
+        public static string Build(string prefix, long seq)
         {
-            return $"{NormalizePrefix(prefix)}/{fy}/{seq.ToString().PadLeft(4, '0')}";
+            var parsed = Parse(prefix);
+            return parsed.text + seq.ToString(CultureInfo.InvariantCulture).PadLeft(parsed.width, '0');
         }
 
         private static readonly object schemaLock = new();
@@ -226,18 +246,20 @@ namespace Krios.Services.Krios
             return "";
         }
 
-        /// <summary>Atomically takes the next sequence number for (org, prefix, fy).</summary>
-        public static async Task<long> NextSeq(IDb db, long orgId, string prefix, string fy)
+        /// <summary>Atomically takes the next running number for (org, text part).</summary>
+        public static async Task<long> NextSeq(IDb db, long orgId, string prefix)
         {
+            var parsed = Parse(prefix);
             var cmd = db.GetCommand(@"
                 INSERT INTO ""invoiceSeries"" (""orgId"", prefix, fy, ""lastSeq"")
-                VALUES (@orgId, @prefix, @fy, 1)
+                VALUES (@orgId, @prefix, @fy, @first)
                 ON CONFLICT (""orgId"", prefix, fy)
-                DO UPDATE SET ""lastSeq"" = ""invoiceSeries"".""lastSeq"" + 1
+                DO UPDATE SET ""lastSeq"" = GREATEST(""invoiceSeries"".""lastSeq"" + 1, EXCLUDED.""lastSeq"")
                 RETURNING ""lastSeq"";");
             db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = orgId;
-            db.AddParameter(cmd, "prefix", DbTypes.Types.String).Value = prefix;
-            db.AddParameter(cmd, "fy", DbTypes.Types.String).Value = fy;
+            db.AddParameter(cmd, "prefix", DbTypes.Types.String).Value = parsed.text;
+            db.AddParameter(cmd, "fy", DbTypes.Types.String).Value = RunningSeries;
+            db.AddParameter(cmd, "first", DbTypes.Types.Integer).Value = checked((int)NextNumber(prefix));
             using var reader = await db.Execute(cmd);
             if (await reader.ReadAsync())
                 return Convert.ToInt64(reader.GetValue(0));
@@ -246,7 +268,7 @@ namespace Krios.Services.Krios
 
         /// <summary>
         /// Sets entity.invoiceNo for a new invoice. Must run inside the same transaction as the insert.
-        /// Prefixed outlet: PREFIX/FY/seq. Otherwise legacy INV-{id} is stored after the insert.
+        /// Configured outlet: running number after the last used value. Otherwise legacy INV-{id} is stored after the insert.
         /// </summary>
         public static async Task AssignBeforeInsert(IDb db, Invoice entity)
         {
@@ -258,9 +280,33 @@ namespace Krios.Services.Krios
                 entity.invoiceNo = "";
                 return;
             }
-            var fy = FinancialYear(SalonClock.Now());
-            var seq = await NextSeq(db, entity.orgId, prefix, fy);
-            entity.invoiceNo = Build(prefix, fy, seq);
+            while (true)
+            {
+                var seq = await NextSeq(db, entity.orgId, prefix);
+                var number = Build(prefix, seq);
+                if (number.Length > MaxInvoiceNoLength || seq >= int.MaxValue)
+                    throw new InvalidOperationException("The outlet's invoice number has reached its limit. Set a different last invoice number on the outlet.");
+                if (!await NumberExists(db, entity.orgId, number))
+                {
+                    entity.invoiceNo = number;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>True when this organisation already issued the number under the old or the new format.</summary>
+        private static async Task<bool> NumberExists(IDb db, long orgId, string number)
+        {
+            var cmd = db.GetCommand(@"
+                SELECT 1 FROM invoices
+                WHERE ""orgId"" = @orgId
+                  AND (""invoiceNo"" = @number
+                       OR (COALESCE(""invoiceNo"", '') = '' AND 'INV-' || id::text = @number))
+                LIMIT 1");
+            db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = orgId;
+            db.AddParameter(cmd, "number", DbTypes.Types.String).Value = number;
+            using var reader = await db.Execute(cmd);
+            return await reader.ReadAsync();
         }
 
         /// <summary>Stores INV-{id} for new invoices of outlets without a prefix (same number as shown before).</summary>

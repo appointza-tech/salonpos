@@ -2,6 +2,7 @@
 
 export class InvoiceRes {
   id: number = 0;
+  invoiceNo?: string;
   orgId: number = 0;
   locationId: number = 0;
   customer: string = "";
