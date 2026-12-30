@@ -15,6 +15,8 @@ namespace Krios.Models.Krios
         public string type { get; set; } = "";
         public string status { get; set; } = "";
         public DateTime? usedOn { get; set; }
+        /// <summary>Rupee value of the membership benefit on this row.</summary>
+        public decimal benefitAmount { get; set; }
         public string createdby { get; set; } = "";
         public DateTime? createdon { get; set; }
         public string updatedby { get; set; } = "";

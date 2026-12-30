@@ -1,3 +1,5 @@
+import { useInvoiceNumberRows } from "@/pages/Invoices/use-invoice-number-rows";
+import { invoiceReferenceNumber } from "@/pages/Invoices/invoice-number";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCollection } from "@/store";
@@ -15,6 +17,7 @@ export function Page() {
   const { view } = useListView();
   const { rows: staff } = useCollection("staff");
   const { rows: commissions } = useCollection("commissions");
+  const invoiceNumbers = useInvoiceNumberRows();
   const total = commissions.reduce((s, c) => s + Number(c["amount"] ?? 0), 0);
 
   return (
@@ -48,7 +51,7 @@ export function Page() {
                 <Badge variant="secondary">{String(c["status"] ?? "")}</Badge>
               </div>
               <p className="mt-2 text-sm">{String(c["item"] ?? "")}</p>
-              <p className="font-mono text-[11px] text-muted-foreground">{String(c["invoiceId"] ?? c["invoice"] ?? "")}</p>
+              <p className="font-mono text-[11px] text-muted-foreground">{invoiceReferenceNumber(invoiceNumbers, c["invoiceId"] ?? c["invoice"])}</p>
               <p className="mt-3 text-sm">
                 {money(Number(c["baseAmount"] ?? 0))} · {Number(c["rate"] ?? 0)}%
               </p>
@@ -79,7 +82,7 @@ export function Page() {
                     {staffName(staff, c["staffId"])}
                     <span className="ml-1 font-mono text-[11px] text-muted-foreground">{String(c["staffId"] ?? "")}</span>
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{String(c["invoiceId"] ?? c["invoice"] ?? "")}</TableCell>
+                  <TableCell className="font-mono text-xs">{invoiceReferenceNumber(invoiceNumbers, c["invoiceId"] ?? c["invoice"])}</TableCell>
                   <TableCell>
                     {String(c["item"] ?? "")}
                     {c["serviceId"] ? (

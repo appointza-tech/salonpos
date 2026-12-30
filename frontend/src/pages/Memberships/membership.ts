@@ -9,9 +9,15 @@ export type MembershipBenefit = {
   usages: { serviceId: string; serviceName: string; quantity: number; type: string }[];
 };
 
+/** Usage rows that consume free visits. "Discount" rows (membership % off) are history only. */
+export function isIncludedUsage(u: Row) {
+  const t = String(u["type"] ?? "").trim();
+  return t === "" || t === "Included";
+}
+
 export function includedUsed(usage: Row[], membershipId: string) {
   return usage
-    .filter((u) => String(u["membershipId"]) === membershipId && String(u["type"]) === "Included")
+    .filter((u) => String(u["membershipId"]) === membershipId && isIncludedUsage(u))
     .reduce((s, u) => s + Number(u["quantity"] ?? 0), 0);
 }
 
@@ -136,7 +142,7 @@ export function applyMembershipBenefits(
 
   const limit = Number(ruleValue(mem, plan, "includedLimit") ?? 0);
   const usedFromHistory = includedUsed(usage, String(mem.id));
-  const hasHistory = usage.some((u) => String(u["membershipId"]) === String(mem.id));
+  const hasHistory = usage.some((u) => String(u["membershipId"]) === String(mem.id) && isIncludedUsage(u));
   const used = hasHistory ? usedFromHistory : Number(mem["used"] ?? 0);
   let remaining = limit <= 0 ? Number.POSITIVE_INFINITY : Math.max(0, limit - used);
   const extraPct = Number(ruleValue(mem, plan, "extraDiscountPct") ?? 0);
@@ -194,7 +200,7 @@ export function applyMembershipBenefits(
 export function includedVisitProgress(mem: Row, plans: Row[], usage: Row[]) {
   const plan = planForEnrollment(mem, plans);
   const limit = Number(ruleValue(mem, plan, "includedLimit") ?? 0);
-  const hasHistory = usage.some((u) => String(u["membershipId"]) === String(mem.id));
+  const hasHistory = usage.some((u) => String(u["membershipId"]) === String(mem.id) && isIncludedUsage(u));
   const used = hasHistory ? includedUsed(usage, String(mem.id)) : Number(mem["used"] ?? 0);
   return {
     used,

@@ -260,7 +260,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
         });
       });
       if (gen !== reloadGen.current) return false;
-      if (authFailed || (failures.length === wanted.length && wanted.length > 0)) {
+      // Only a genuine auth failure (401 / expired session) signs the user out.
+      // A 500 or network error on one screen (e.g. Invoices, Outlets) shows the load error and keeps the session.
+      if (authFailed) {
         forceWorkspaceSignOut();
         return false;
       }

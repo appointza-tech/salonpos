@@ -13,6 +13,7 @@ namespace Krios.Services.Krios
         private readonly IHttpContextAccessor httpContextAccessor;
         private readonly RoleService roleService;
         private readonly RefreshTokenService refreshTokenService;
+        private readonly LoginHistoryService loginHistoryService;
 
         public UserLoginService(
             IDbProvider dbprovider,
@@ -21,7 +22,8 @@ namespace Krios.Services.Krios
             LoginRateLimiter loginRateLimiter,
             IHttpContextAccessor httpContextAccessor,
             RoleService roleService,
-            RefreshTokenService refreshTokenService)
+            RefreshTokenService refreshTokenService,
+            LoginHistoryService loginHistoryService)
         {
             this.dbprovider = dbprovider;
             this.cryptography = cryptography;
@@ -30,6 +32,7 @@ namespace Krios.Services.Krios
             this.httpContextAccessor = httpContextAccessor;
             this.roleService = roleService;
             this.refreshTokenService = refreshTokenService;
+            this.loginHistoryService = loginHistoryService;
         }
 
         public async Task<UserLoginRes> Login(UserLoginReq req)
@@ -57,25 +60,31 @@ namespace Krios.Services.Krios
             if (user == null)
             {
                 loginRateLimiter.RecordFailure(ip, rateKey);
+                await RecordLogin(null, rateKey, false, "Unknown account");
                 throw new AppException(AppException.ErrorCodes.InvalidCredential, "Invalid email or password.");
             }
 
             if (string.Equals(user.role, "CUSTOMER", StringComparison.OrdinalIgnoreCase))
             {
                 loginRateLimiter.RecordFailure(ip, rateKey);
+                await RecordLogin(user, rateKey, false, "Customer account");
                 throw new AppException(AppException.ErrorCodes.InvalidCredential, "Invalid email or password.");
             }
 
             if (!CredentialUtil.PasswordMatches(cryptography, user.passwordhash, req.password))
             {
                 loginRateLimiter.RecordFailure(ip, rateKey);
+                await RecordLogin(user, rateKey, false, "Wrong password");
                 throw new AppException(AppException.ErrorCodes.InvalidCredential, "Invalid email or password.");
             }
 
             loginRateLimiter.Clear(ip, rateKey);
 
             if (string.Equals(user.status, "Inactive", StringComparison.OrdinalIgnoreCase))
+            {
+                await RecordLogin(user, rateKey, false, "Inactive");
                 throw new AppException(AppException.ErrorCodes.InvalidCredential, "User is not active.");
+            }
 
             var org = await GetOrganization(db, user.orgId);
             var firstLogin = string.IsNullOrWhiteSpace(user.lastLogin);
@@ -83,6 +92,7 @@ namespace Krios.Services.Krios
                 await TouchLastLogin(db, user.id);
 
             var resolvedOrgId = ResolveOrgId(user.orgId, org);
+            await RecordLogin(user, rateKey, true, firstLogin ? "First login" : "Signed in", resolvedOrgId);
             return await ToLoginRes(user, org, resolvedOrgId, firstLogin);
         }
 
@@ -113,7 +123,31 @@ namespace Krios.Services.Krios
             user.name = cleanName;
             var org = await GetOrganization(db, user.orgId);
             var resolvedOrgId = ResolveOrgId(user.orgId, org);
+            await RecordLogin(user, cleanEmail, true, "Password changed", resolvedOrgId, "PasswordChange");
             return await ToLoginRes(user, org, resolvedOrgId, mustChangePassword: false);
+        }
+
+        private Task RecordLogin(
+            User? user,
+            string identifier,
+            bool success,
+            string reason,
+            long orgId = 0,
+            string eventName = "Login")
+        {
+            return loginHistoryService.RecordAsync(new LoginHistoryWrite
+            {
+                orgId = orgId > 0 ? orgId : (user?.orgId ?? 0),
+                locationId = user?.locationId ?? 0,
+                userId = user?.id ?? 0,
+                userName = user?.name?.Trim() ?? "",
+                identifier = identifier,
+                role = user?.role ?? "",
+                outlet = user?.outlet ?? "",
+                eventName = eventName,
+                success = success,
+                reason = reason,
+            });
         }
 
         private async Task<UserLoginRes> ToLoginRes(User user, Organization? org, long resolvedOrgId, bool mustChangePassword)

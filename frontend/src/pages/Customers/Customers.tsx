@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ import { useTenant } from "@/tenant";
 import { CustomerRes } from "@/model/customers";
 import { MembershipRes } from "@/model/memberships";
 import { MembershipPlanRes } from "@/model/membershipPlans";
+import { CustomerImportDialog } from "@/pages/Customers/CustomerImportDialog";
 import { isValidPhone, isWhatsappNumber } from "@/pages/Customers/customer-store";
 import { CustomerService } from "@/services/customer.service";
 import { useData } from "@/store";
@@ -227,7 +228,7 @@ function CustomersListPage() {
   const navigate = useNavigate();
   const { view } = useListView();
   const { org, location, locationId, orgId, scopeLabel } = useTenant();
-  const { allRows } = useData();
+  const { allRows, reloadCollections } = useData();
   const sharing = customerSharingOf((allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(orgId)));
   const { user } = useAuth();
   const allowEdit = user?.role !== "STYLIST";
@@ -261,6 +262,7 @@ function CustomersListPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const clearCustomerFieldError = useCallback((key: string) => {
     setFieldErrors((prev) => {
@@ -543,19 +545,24 @@ function CustomersListPage() {
           </div>
         </div>
         {allowEdit ? (
-          <Button
-            size="sm"
-            onClick={() => {
-              setIsNew(true);
-              setFieldErrors({});
-              setFormError(null);
-              setEditing(
-                emptyCustomer(oid, defaultOutlet?.locationId ?? 0, defaultOutlet?.name ?? ""),
-              );
-            }}
-          >
-            <Plus /> Create customer
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+              <Upload /> Import Excel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setIsNew(true);
+                setFieldErrors({});
+                setFormError(null);
+                setEditing(
+                  emptyCustomer(oid, defaultOutlet?.locationId ?? 0, defaultOutlet?.name ?? ""),
+                );
+              }}
+            >
+              <Plus /> Create customer
+            </Button>
+          </div>
         ) : null}
       </header>
 
@@ -871,6 +878,21 @@ function CustomersListPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <CustomerImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        orgId={oid}
+        sharing={sharing}
+        outlets={outlets}
+        defaultOutlet={defaultOutlet ?? null}
+        lockOutlet={lockOutlet}
+        existing={customers}
+        onImported={async () => {
+          await load();
+          await reloadCollections(["customers"]);
+        }}
+      />
     </div>
   );
 }

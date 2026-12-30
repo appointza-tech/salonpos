@@ -98,7 +98,7 @@ export function PosCouponInput({
   if (!customer) return null;
 
   return (
-    <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-3">
+    <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <TicketPercent className="size-4 text-primary" />
@@ -197,10 +197,6 @@ export function PosCouponInput({
         </ul>
       ) : null}
 
-      <p className="text-[11px] text-muted-foreground">
-        Validated against location, validity, min bill, customer segment and stacking rules. Coupons are only redeemed
-        after payment succeeds.
-      </p>
     </div>
   );
 }

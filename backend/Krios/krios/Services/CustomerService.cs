@@ -290,21 +290,13 @@ namespace Krios.Services.Krios
                 if (separatePos && customer != null && req.locationId > 0 && customer.locationId != req.locationId)
                     customer = null;
             }
+            // Prefix search (3–9 digits): return matches only. Cashier picks from the POS dropdown.
             if (customer == null && digits.Length >= 3 && digits.Length < 10)
             {
-                res.candidates = await FindByPhonePrefix(db, req.orgId, digits, scopeLocation, 8);
-                if (res.candidates.Count == 1)
-                    customer = res.candidates[0];
-                else if (res.candidates.Count == 0)
-                {
+                res.candidates = await FindByPhonePrefix(db, req.orgId, digits, scopeLocation, 20);
+                if (res.candidates.Count == 0)
                     res.errorMessage = "Customer not found";
-                    return res;
-                }
-                else
-                {
-                    res.errorMessage = "";
-                    return res;
-                }
+                return res;
             }
             if (customer == null && digits.Length >= 10)
             {

@@ -29,8 +29,9 @@ namespace Krios.Services.Krios
 
         public async Task<List<MembershipUsage>> SelectTransaction(IDb db, MembershipUsageSelectReq req)
         {
-            const string query = @"
-                SELECT id, ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn"", createdby, createdon, updatedby, updatedon
+            await MembershipUsageRecorder.EnsureSchema(db);
+            var query = @"
+                SELECT id, ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn"", " + (MembershipUsageRecorder.BenefitAmountColumnAvailable ? @"""benefitAmount""" : @"0 AS ""benefitAmount""") + @", createdby, createdon, updatedby, updatedon
                 FROM ""membershipUsage""
             ";
 
@@ -70,12 +71,14 @@ namespace Krios.Services.Krios
 
         public async Task InsertTransaction(IDb db, MembershipUsage entity)
         {
-            const string query = @"
+            await MembershipUsageRecorder.EnsureSchema(db);
+            var withBenefit = MembershipUsageRecorder.BenefitAmountColumnAvailable;
+            var query = @"
                 INSERT INTO ""membershipUsage"" (
-                    ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn"", createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", ""customerId"", ""membershipId"", ""planId"", ""invoiceId"", ""serviceId"", ""serviceName"", quantity, type, status, ""usedOn""" + (withBenefit ? @", ""benefitAmount""" : "") + @", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @customerId, @membershipId, @planId, @invoiceId, @serviceId, @serviceName, @quantity, @type, @status, @usedOn, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @customerId, @membershipId, @planId, @invoiceId, @serviceId, @serviceName, @quantity, @type, @status, @usedOn" + (withBenefit ? ", @benefitAmount" : "") + @", @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -177,6 +180,7 @@ namespace Krios.Services.Krios
                 type = reader["type"]?.ToString() ?? "",
                 status = reader["status"]?.ToString() ?? "",
                 usedOn = ReadDate(reader, "usedOn"),
+                benefitAmount = ReadDecimalOptional(reader, "benefitAmount"),
                 createdby = reader["createdby"]?.ToString() ?? "",
                 createdon = ReadDate(reader, "createdon"),
                 updatedby = reader["updatedby"]?.ToString() ?? "",
@@ -200,6 +204,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "type", DbTypes.Types.String).Value = entity.type ?? "";
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
             db.AddParameter(cmd, "usedOn", DbTypes.Types.Date).Value = entity.usedOn ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "benefitAmount", DbTypes.Types.Decimal).Value = entity.benefitAmount;
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = entity.updatedby ?? "";
@@ -210,6 +215,20 @@ namespace Krios.Services.Krios
         {
             var value = reader[column];
             return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+        }
+
+        private static decimal ReadDecimalOptional(DbDataReader reader, string column)
+        {
+            try
+            {
+                var ord = reader.GetOrdinal(column);
+                var value = reader.GetValue(ord);
+                return value == DBNull.Value ? 0 : Convert.ToDecimal(value);
+            }
+            catch (IndexOutOfRangeException)
+            {
+                return 0;
+            }
         }
 
         private static decimal ReadDecimal(DbDataReader reader, string column)

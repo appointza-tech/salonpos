@@ -138,6 +138,7 @@ export function CrudPage({
   displayValue,
   renderCell,
   renderFormField,
+  onOutletChange,
   selectOptions,
   prepareSave,
   onSaved,
@@ -176,6 +177,7 @@ export function CrudPage({
     editing: Row,
     setEditing: (row: Row) => void,
   ) => ReactNode | undefined;
+  onOutletChange?: (next: Row) => Row;
   selectOptions?: (field: Field, row?: Row) => { value: string; label: string }[] | undefined;
   prepareSave?: (row: Row) => Row;
   onSaved?: (row: Row, isNew: boolean) => void;
@@ -729,7 +731,14 @@ export function CrudPage({
                 ) : outletChoices.length > 0 ? (
                 <Select
                   value={String(editing["locationId"] ?? "")}
-                  onValueChange={(v) => setEditing(applyOutletFields({ ...editing, locationId: Number(v) }))}
+                  onValueChange={(v) => {
+                    const next = applyOutletFields({ ...editing, locationId: Number(v) });
+                    setEditing(
+                      onOutletChange && String(editing["locationId"] ?? "") !== v
+                        ? onOutletChange(next)
+                        : next,
+                    );
+                  }}
                   disabled={readOnly}
                 >
                   <SelectTrigger id="crud-location" data-testid="crud-location" className="w-full" aria-label={t("Outlet")}>

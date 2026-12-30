@@ -6,6 +6,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
+  formatServiceSpec,
   joinMatchList,
   parseMatchList,
   resolveServiceFromToken,
@@ -21,6 +22,7 @@ export function ServiceMatchField({
   value,
   onChange,
   services,
+  lookupServices,
   disabled,
   single,
 }: {
@@ -30,17 +32,24 @@ export function ServiceMatchField({
   value: string;
   onChange: (value: string) => void;
   services: Row[];
+  /** Full catalogue used to resolve saved tokens, when only part of it is selectable. */
+  lookupServices?: Row[];
   disabled?: boolean;
   /** Pick one service instead of a list. */
   single?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const tokens = parseMatchList(value);
+  const resolveSelected = (token: string) => {
+    const service = resolveServiceFromToken(token, lookupServices ?? services);
+    if (!service || !lookupServices) return service;
+    return services.find((s) => String(s.id) === String(service.id)) ?? null;
+  };
   const selectedRows = tokens
-    .map((token) => resolveServiceFromToken(token, services))
+    .map((token) => resolveSelected(token))
     .filter((s): s is Row => Boolean(s));
   const selectedIds = new Set(selectedRows.map((s) => String(s.id)));
-  const leftover = tokens.filter((token) => !resolveServiceFromToken(token, services));
+  const leftover = tokens.filter((token) => !resolveSelected(token));
   const available = services.filter((s) => !selectedIds.has(String(s.id)));
   const canAdd = !disabled && available.length > 0 && (!single || selectedRows.length === 0);
 
@@ -101,7 +110,7 @@ export function ServiceMatchField({
             ))}
             {leftover.map((name) => (
               <Badge key={name} variant="outline" className="gap-1 pr-1">
-                {name}
+                {lookupServices && resolveServiceFromToken(name, lookupServices) ? formatServiceSpec(name, lookupServices) + " (not available at this outlet)" : name}
                 {!disabled ? (
                   <button
                     type="button"

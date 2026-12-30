@@ -1,3 +1,5 @@
+import { useInvoiceNumberRows } from "@/pages/Invoices/use-invoice-number-rows";
+import { invoiceReferenceNumber } from "@/pages/Invoices/invoice-number";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, Outlet, useParams, useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, Barcode, Download, Lock, Pencil, Printer, Search, TicketPercent } from "lucide-react";
@@ -75,6 +77,7 @@ function CouponDetailPage() {
   const { update } = useCollection(COUPONS_COLLECTION);
 
   const [editing, setEditing] = useState<Row | null>(null);
+  const invoiceNumbers = useInvoiceNumberRows();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | CouponCodeStatus>("All");
 
@@ -100,7 +103,7 @@ function CouponDetailPage() {
     return codes.filter((c) => {
       if (statusFilter !== "All" && c.status !== statusFilter) return false;
       if (!q) return true;
-      return [c.code, c.customerName, c.customerPhone, c.invoiceId, c.locationName]
+      return [c.code, c.customerName, c.customerPhone, c.invoiceId, invoiceReferenceNumber(invoiceNumbers, c.invoiceId), c.locationName]
         .join(" ")
         .toLowerCase()
         .includes(q);
@@ -183,7 +186,7 @@ function CouponDetailPage() {
           ? codes.filter((c) => c.status === "Used")
           : codes;
     if (!source.length) return void toast.error("No codes to export");
-    downloadCouponCodesExcel(source, coupon, org.name, scope);
+    downloadCouponCodesExcel(source, coupon, org.name, scope, invoiceNumbers);
     toast.success("Download started");
   }
 
@@ -342,7 +345,7 @@ function CouponDetailPage() {
                     <p className="mt-2 text-sm">{row.customerName || "—"}</p>
                     {row.customerPhone ? <p className="text-xs text-muted-foreground">{row.customerPhone}</p> : null}
                     <p className="mt-2 text-xs text-muted-foreground">Issued {row.issuedAt || "—"} · Used {row.redeemedAt || "—"}</p>
-                    <p className="mt-1 font-mono text-xs text-muted-foreground">{row.invoiceId || "—"}</p>
+                    <p className="mt-1 font-mono text-xs text-muted-foreground">{invoiceReferenceNumber(invoiceNumbers, row.invoiceId) || "—"}</p>
                     <p className="mt-1 text-sm tabular-nums">
                       {row.discountAmount > 0 ? `₹${row.discountAmount.toLocaleString("en-IN")}` : "—"} · {row.locationName}
                     </p>
@@ -387,7 +390,7 @@ function CouponDetailPage() {
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">{row.issuedAt || "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{row.redeemedAt || "—"}</TableCell>
-                      <TableCell className="font-mono text-xs">{row.invoiceId || "—"}</TableCell>
+                      <TableCell className="font-mono text-xs">{invoiceReferenceNumber(invoiceNumbers, row.invoiceId) || "—"}</TableCell>
                       <TableCell className="text-sm tabular-nums">
                         {row.discountAmount > 0 ? `₹${row.discountAmount.toLocaleString("en-IN")}` : "—"}
                       </TableCell>

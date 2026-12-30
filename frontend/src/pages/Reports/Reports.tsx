@@ -1,8 +1,14 @@
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ChartKindSelect, ResultChart, useChartKind } from "@/components/ResultChart";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { downloadCsv } from "@/pages/Reports/export-csv";
 import {
   PERIOD_OPTIONS,
@@ -24,13 +30,19 @@ import { useTenant } from "@/tenant";
 
 export function Page() {
   const [period, setPeriod] = useState<ReportPeriod>("month");
+  const [chartKind, setChartKind] = useChartKind("krios-reports-chart");
   const { orgId, locationId } = useTenant();
   const { allRows } = useData();
   const range = useMemo(() => periodRange(period), [period]);
 
   const invoices = useMemo(
     () =>
-      paidInvoices(allRows.invoices ?? [], range, orgId, locationId === "all" ? undefined : locationId),
+      paidInvoices(
+        allRows.invoices ?? [],
+        range,
+        orgId,
+        locationId === "all" ? undefined : locationId,
+      ),
     [allRows.invoices, range, orgId, locationId],
   );
   const summary = useMemo(() => summarizeSales(invoices), [invoices]);
@@ -43,7 +55,10 @@ export function Page() {
     () => scopedCommissions(allRows.commissions ?? [], range, orgId, outletScope),
     [allRows.commissions, range, orgId, outletScope],
   );
-  const profit = useMemo(() => summarizeProfit(invoices, expenses, commissions), [invoices, expenses, commissions]);
+  const profit = useMemo(
+    () => summarizeProfit(invoices, expenses, commissions),
+    [invoices, expenses, commissions],
+  );
   const expenseCategories = useMemo(() => expensesByCategory(expenses), [expenses]);
   const byService = useMemo(
     () => revenueByServices(invoices, allRows.commissions ?? [], allRows.services ?? []),
@@ -79,13 +94,18 @@ export function Page() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={period} onValueChange={(v) => setPeriod(v as ReportPeriod)}>
-            <SelectTrigger className="w-full sm:w-[140px]" aria-label="Report period"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-[140px]" aria-label="Report period">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               {PERIOD_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          <ChartKindSelect value={chartKind} onChange={setChartKind} />
           <Button variant="outline" onClick={exportReport}>
             <Download className="size-4" /> Export CSV
           </Button>
@@ -93,7 +113,11 @@ export function Page() {
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat testId="reports-revenue" label="Revenue" value={`₹${summary.revenue.toLocaleString("en-IN")}`} />
+        <Stat
+          testId="reports-revenue"
+          label="Revenue"
+          value={`₹${summary.revenue.toLocaleString("en-IN")}`}
+        />
         <Stat label="Invoices" value={String(summary.invoices)} />
         <Stat label="Discounts" value={`₹${summary.discounts.toLocaleString("en-IN")}`} />
         <Stat label="Avg ticket" value={`₹${summary.avgTicket.toLocaleString("en-IN")}`} />
@@ -105,13 +129,30 @@ export function Page() {
           {PROFIT_FORMULA}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Net revenue is paid invoice totals minus GST. Expenses exclude Rejected rows. Staff commissions come from POS.
+          Net revenue is paid invoice totals minus GST. Expenses exclude Rejected rows. Staff
+          commissions come from POS.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat testId="reports-net-revenue" label="Net revenue (ex-GST)" value={`₹${profit.netRevenue.toLocaleString("en-IN")}`} />
-          <Stat testId="reports-expenses" label="Expenses" value={`₹${profit.expenses.toLocaleString("en-IN")}`} />
-          <Stat testId="reports-commissions" label="Staff commissions" value={`₹${profit.staffCommissions.toLocaleString("en-IN")}`} />
-          <Stat testId="reports-profit" label="Net profit" value={`₹${profit.netProfit.toLocaleString("en-IN")}`} />
+          <Stat
+            testId="reports-net-revenue"
+            label="Net revenue (ex-GST)"
+            value={`₹${profit.netRevenue.toLocaleString("en-IN")}`}
+          />
+          <Stat
+            testId="reports-expenses"
+            label="Expenses"
+            value={`₹${profit.expenses.toLocaleString("en-IN")}`}
+          />
+          <Stat
+            testId="reports-commissions"
+            label="Staff commissions"
+            value={`₹${profit.staffCommissions.toLocaleString("en-IN")}`}
+          />
+          <Stat
+            testId="reports-profit"
+            label="Net profit"
+            value={`₹${profit.netProfit.toLocaleString("en-IN")}`}
+          />
         </div>
         {expenseCategories.length > 0 ? (
           <div className="mt-4 overflow-x-auto">
@@ -128,7 +169,9 @@ export function Page() {
                   <tr key={row.name} className="border-b border-border last:border-0">
                     <td className="py-2">{row.name}</td>
                     <td className="py-2 text-right tabular-nums">{row.count}</td>
-                    <td className="py-2 text-right tabular-nums">₹{row.amount.toLocaleString("en-IN")}</td>
+                    <td className="py-2 text-right tabular-nums">
+                      ₹{row.amount.toLocaleString("en-IN")}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -139,9 +182,9 @@ export function Page() {
         )}
       </section>
 
-      <ReportChart title="Revenue by service" data={byService.slice(0, 12)} />
+      <ReportChart title="Revenue by service" data={byService.slice(0, 12)} kind={chartKind} />
       <ReportTable title="Services" rows={byService} />
-      <ReportChart title="Revenue by stylist" data={byStylist.slice(0, 12)} />
+      <ReportChart title="Revenue by stylist" data={byStylist.slice(0, 12)} kind={chartKind} />
       <ReportTable title="Stylists" rows={byStylist} />
     </div>
   );
@@ -151,12 +194,20 @@ function Stat({ label, value, testId }: { label: string; value: string; testId?:
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
       <p className="text-xs tracking-wide text-muted-foreground uppercase">{label}</p>
-      <p className="font-display mt-1 text-2xl font-semibold" data-testid={testId}>{value}</p>
+      <p className="font-display mt-1 text-2xl font-semibold" data-testid={testId}>
+        {value}
+      </p>
     </div>
   );
 }
 
-function ReportTable({ title, rows }: { title: string; rows: { name: string; revenue: number; count: number }[] }) {
+function ReportTable({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { name: string; revenue: number; count: number }[];
+}) {
   const { view } = useListView();
   return (
     <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
@@ -188,7 +239,9 @@ function ReportTable({ title, rows }: { title: string; rows: { name: string; rev
                 <tr key={row.name} className="border-b border-border last:border-0">
                   <td className="py-2">{row.name}</td>
                   <td className="py-2 text-right tabular-nums">{row.count}</td>
-                  <td className="py-2 text-right tabular-nums">₹{row.revenue.toLocaleString("en-IN")}</td>
+                  <td className="py-2 text-right tabular-nums">
+                    ₹{row.revenue.toLocaleString("en-IN")}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -199,24 +252,24 @@ function ReportTable({ title, rows }: { title: string; rows: { name: string; rev
   );
 }
 
-function ReportChart({ title, data }: { title: string; data: { name: string; revenue: number }[] }) {
+function ReportChart({
+  title,
+  data,
+  kind,
+}: {
+  title: string;
+  data: { name: string; revenue: number }[];
+  kind: ReturnType<typeof useChartKind>[0];
+}) {
   return (
     <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
       <h2 className="text-sm font-semibold">{title}</h2>
-      <div className="mt-4 h-72">
-        {data.length === 0 ? (
-          <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No paid invoices in this period.</p>
-        ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-            <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={60} />
-            <YAxis tick={{ fontSize: 12 }} />
-            <Tooltip formatter={(v: number) => `₹${Number(v).toLocaleString("en-IN")}`} />
-            <Bar dataKey="revenue" fill="var(--color-primary)" radius={[6, 6, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-        )}
+      <div className="mt-4 h-80">
+        <ResultChart
+          kind={kind}
+          empty="No paid invoices in this period."
+          data={data.map((row) => ({ name: row.name, value: row.revenue }))}
+        />
       </div>
     </section>
   );

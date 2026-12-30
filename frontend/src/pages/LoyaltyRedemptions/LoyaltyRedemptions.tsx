@@ -1,3 +1,5 @@
+import { useInvoiceNumberRows } from "@/pages/Invoices/use-invoice-number-rows";
+import { invoiceReferenceNumber } from "@/pages/Invoices/invoice-number";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useListView } from "@/list-view";
@@ -7,6 +9,7 @@ import { useData } from "@/store";
 export function RedemptionsPage() {
   const { view } = useListView();
   const { allRows } = useData();
+  const invoiceNumbers = useInvoiceNumberRows();
   const offers = allRows["qrOfferRedemptions"] ?? [];
   const spins = (allRows["wheelSpins"] ?? []).filter((s) => String(s["status"]) === "Redeemed");
   const rewards = (allRows["customerRewards"] ?? []).filter((r) => String(r["status"]) === "Redeemed");
@@ -37,7 +40,7 @@ export function RedemptionsPage() {
             <p className="mt-1 text-sm text-muted-foreground">
               {String(row["offerTitle"] ?? row["label"] ?? row["title"] ?? row.id)}
             </p>
-            <p className="mt-2 font-mono text-xs text-muted-foreground">{String(row["invoiceId"] ?? "—")}</p>
+            <p className="mt-2 font-mono text-xs text-muted-foreground">{invoiceReferenceNumber(invoiceNumbers, row["invoiceId"], "—")}</p>
           </div>
         ))}
       </div>
@@ -64,7 +67,7 @@ export function RedemptionsPage() {
               <TableCell className="text-sm">
                 {String(row["offerTitle"] ?? row["label"] ?? row["title"] ?? row.id)}
               </TableCell>
-              <TableCell className="font-mono text-xs">{String(row["invoiceId"] ?? "—")}</TableCell>
+              <TableCell className="font-mono text-xs">{invoiceReferenceNumber(invoiceNumbers, row["invoiceId"], "—")}</TableCell>
               <TableCell>
                 <Badge variant="secondary">{String(row["status"] ?? "")}</Badge>
               </TableCell>

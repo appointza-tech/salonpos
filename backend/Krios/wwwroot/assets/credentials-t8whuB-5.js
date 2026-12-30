@@ -1,0 +1,1 @@
+function e(e){return e.replace(/\s+/g,``)}function t(t){return e(t)}function n(t){return e(t)}function r(t){return e(t)}function i(e){return e.replace(/\D/g,``)}function a(e){let n=t(e);return/^\S+@\S+\.\S+$/.test(n)}export{a,r as i,n,e as o,i as r,t};

@@ -9,7 +9,15 @@ namespace Krios.Utils
             if (columnReady) return;
             var cmd = db.GetCommand(@"ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR(16) DEFAULT 'en';");
             await db.ExecuteNonQuery(cmd);
+            var approver = db.GetCommand(@"ALTER TABLE users ADD COLUMN IF NOT EXISTS ""expenseApproverId"" BIGINT DEFAULT 0;");
+            await db.ExecuteNonQuery(approver);
             columnReady = true;
+        }
+
+        public static async Task EnsureExpenseApproverColumn(IDb db)
+        {
+            var approver = db.GetCommand(@"ALTER TABLE users ADD COLUMN IF NOT EXISTS ""expenseApproverId"" BIGINT DEFAULT 0;");
+            await db.ExecuteNonQuery(approver);
         }
 
         public static string Normalize(string? value)

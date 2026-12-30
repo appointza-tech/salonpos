@@ -118,6 +118,7 @@ namespace Krios.Services.Krios
             if (entity.updatedon == null) entity.updatedon = today;
             if (string.IsNullOrWhiteSpace(entity.createdby)) entity.createdby = actor;
             if (string.IsNullOrWhiteSpace(entity.updatedby)) entity.updatedby = actor;
+            await ApplyInsertApproval(db, entity);
 
             var cmd = db.GetCommand(query);
             Bind(cmd, db, entity, includeId: false);
@@ -138,6 +139,7 @@ namespace Krios.Services.Krios
         public async Task<bool> UpdateTransaction(IDb db, Expense entity)
         {
             await EnsureTable(db);
+            await ApplyUpdateApproval(db, entity);
             const string query = @"
                 UPDATE expenses SET
                     ""orgId"" = @orgId,
@@ -194,6 +196,70 @@ namespace Krios.Services.Krios
                 requeststate.usercontext.id > 0 ? requeststate.usercontext.id.ToString() : "system";
             db.AddParameter(cmd, "updatedon", DbTypes.Types.Date).Value = DateTime.UtcNow.Date;
             return await db.ExecuteNonQuery(cmd) > 0;
+        }
+
+        private async Task ApplyInsertApproval(IDb db, Expense entity)
+        {
+            var actor = await LoadUser(db, requeststate.usercontext.id);
+            if (actor == null || !ExpenseApproval.NeedsApproval(actor.Value.role)) return;
+            entity.status = "Pending";
+            entity.approver = await ApproverName(db, actor.Value.expenseApproverId);
+        }
+
+        private async Task ApplyUpdateApproval(IDb db, Expense entity)
+        {
+            var existingRows = await SelectTransaction(db, new ExpenseSelectReq { id = entity.id, orgId = entity.orgId });
+            var existing = existingRows.FirstOrDefault();
+            if (existing == null) return;
+
+            var actor = await LoadUser(db, requeststate.usercontext.id);
+            if (actor == null) return;
+
+            long.TryParse(existing.createdby, out var creatorId);
+            var creator = creatorId > 0 ? await LoadUser(db, creatorId) : null;
+            var canDecide = ExpenseApproval.CanDecide(
+                actor.Value.id,
+                actor.Value.role,
+                creator?.id ?? creatorId,
+                creator?.expenseApproverId ?? 0);
+
+            if (canDecide)
+            {
+                if (string.Equals(entity.status, "Approved", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(entity.status, "Rejected", StringComparison.OrdinalIgnoreCase))
+                    entity.approver = actor.Value.name;
+                return;
+            }
+
+            if (!ExpenseApproval.NeedsApproval(actor.Value.role)) return;
+            entity.status = existing.status;
+            entity.approver = existing.approver;
+        }
+
+        private static async Task<(long id, string name, string role, long expenseApproverId)?> LoadUser(IDb db, long userId)
+        {
+            if (userId <= 0) return null;
+            await UserLanguageSchema.EnsureExpenseApproverColumn(db);
+            var cmd = db.GetCommand(@"
+                SELECT id, name, role, COALESCE(""expenseApproverId"", 0) AS ""expenseApproverId""
+                FROM users
+                WHERE id = @id
+            ");
+            db.AddParameter(cmd, "id", DbTypes.Types.Long).Value = userId;
+            using var reader = await db.Execute(cmd);
+            if (!await reader.ReadAsync()) return null;
+            return (
+                Convert.ToInt64(reader["id"]),
+                reader["name"]?.ToString() ?? "",
+                reader["role"]?.ToString() ?? "",
+                reader["expenseApproverId"] == DBNull.Value ? 0 : Convert.ToInt64(reader["expenseApproverId"])
+            );
+        }
+
+        private static async Task<string> ApproverName(IDb db, long approverId)
+        {
+            var approver = await LoadUser(db, approverId);
+            return approver?.name ?? "";
         }
 
         private static Expense Map(DbDataReader reader)

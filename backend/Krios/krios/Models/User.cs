@@ -17,6 +17,7 @@ namespace Krios.Models.Krios
         /** Plain password from the users form. Stored as SHA256 in passwordhash. */
         public string password { get; set; } = "";
         public string language { get; set; } = "en";
+        public long expenseApproverId { get; set; }
         public string createdby { get; set; } = "";
         public DateTime? createdon { get; set; }
         public string updatedby { get; set; } = "";

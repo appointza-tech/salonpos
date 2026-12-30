@@ -6,7 +6,7 @@ export function adminBreadcrumbLabel(pathname: string): string {
   if (pathname === "/front-desk" || pathname.startsWith("/front-desk/")) return "Front desk";
   if (pathname === "/customers" || pathname.startsWith("/customers/")) return "Customers";
   if (pathname === "/appointments" || pathname.startsWith("/appointments/")) return "Appointments";
-  if (pathname === "/pos" || pathname.startsWith("/pos/")) return "POS";
+  if (pathname === "/pos" || pathname.startsWith("/pos/")) return "";
   if (pathname === "/invoices" || pathname.startsWith("/invoices/")) return "Invoices";
   if (pathname === "/services" || pathname.startsWith("/services/")) return "Services";
   if (pathname === "/feedback" || pathname.startsWith("/feedback/")) return "Feedback";

@@ -9,15 +9,20 @@ namespace Krios.Services.Krios
         private readonly IDbProvider dbprovider;
         private static bool tableReady;
 
-        public RefreshTokenService(IDbProvider dbprovider)
+        private readonly ILogger<RefreshTokenService> logger;
+
+        public RefreshTokenService(IDbProvider dbprovider, ILogger<RefreshTokenService> logger)
         {
             this.dbprovider = dbprovider;
+            this.logger = logger;
         }
 
         public async Task PersistAsync(long userId, string refreshToken, DateTime expiresAt)
         {
             if (userId <= 0 || string.IsNullOrWhiteSpace(refreshToken))
                 return;
+            try
+            {
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
             await EnsureTable(db);
@@ -30,12 +35,20 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "expiresAt", DbTypes.Types.DateTime).Value = expiresAt;
             db.AddParameter(cmd, "createdon", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
             await db.ExecuteNonQuery(cmd);
+            }
+            catch (Exception ex)
+            {
+                // Login must succeed even if the refresh token cannot be stored.
+                logger.LogError(ex, "Could not store refresh token for user {UserId}", userId);
+            }
         }
 
         public async Task<long> ConsumeAsync(string? refreshToken)
         {
             if (string.IsNullOrWhiteSpace(refreshToken))
                 return 0;
+            try
+            {
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
             await EnsureTable(db);
@@ -65,6 +78,13 @@ namespace Krios.Services.Krios
             if (userId <= 0 || expires < DateTime.UtcNow.AddMinutes(-2))
                 return 0;
             return userId;
+            }
+            catch (Exception ex)
+            {
+                // Treat an unreadable refresh token as expired; the caller can fall back to the access token.
+                logger.LogError(ex, "Could not read refresh token");
+                return 0;
+            }
         }
 
         public async Task RevokeAllAsync(long userId)

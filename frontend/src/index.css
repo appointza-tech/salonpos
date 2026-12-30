@@ -424,6 +424,14 @@ html.native-app body {
   }
 }
 
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @media (max-width: 639px) {
   h1.font-display {
     font-size: 1.5rem;

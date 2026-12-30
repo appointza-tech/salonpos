@@ -1,0 +1,1 @@
+import{u as e}from"./react-vendor-PwZbeTNp.js";import{f as t}from"./router-yZkxvJS5.js";var n=e(),r=()=>(0,n.jsx)(t,{to:`/loyalty/qr`,replace:!0});export{r as component};

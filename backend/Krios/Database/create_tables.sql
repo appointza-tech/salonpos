@@ -1064,4 +1064,30 @@ CREATE TABLE IF NOT EXISTS "safetyReports" (
 
 CREATE INDEX IF NOT EXISTS idx_safety_reports_status ON "safetyReports" (status);
 
+CREATE TABLE IF NOT EXISTS "refreshTokens" (
+    id BIGSERIAL PRIMARY KEY,
+    "userId" BIGINT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "expiresAt" TIMESTAMPTZ NOT NULL,
+    createdon TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_hash ON "refreshTokens" ("tokenHash");
+
+-- Per-outlet invoice numbering (additive, safe on existing databases)
+ALTER TABLE franchises ADD COLUMN IF NOT EXISTS "invoicePrefix" VARCHAR(16);
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS "invoiceNo" VARCHAR(32);
+
+CREATE TABLE IF NOT EXISTS "invoiceSeries" (
+  id BIGSERIAL PRIMARY KEY,
+  "orgId" BIGINT NOT NULL,
+  prefix VARCHAR(16) NOT NULL,
+  fy VARCHAR(8) NOT NULL,
+  "lastSeq" INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoice_series_org_prefix_fy ON "invoiceSeries" ("orgId", prefix, fy);
+
+-- Membership visit history: benefit value per usage row (additive)
+ALTER TABLE "membershipUsage" ADD COLUMN IF NOT EXISTS "benefitAmount" NUMERIC DEFAULT 0;
+
 COMMIT;

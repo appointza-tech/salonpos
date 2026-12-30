@@ -1,3 +1,5 @@
+import { useInvoiceNumberRows } from "@/pages/Invoices/use-invoice-number-rows";
+import { loyaltyInvoiceReference } from "@/pages/Invoices/invoice-number";
 import { Badge } from "@/components/ui/badge";
 import { GrowthTabsLayout } from "@/components/GrowthTabsLayout";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,6 +11,7 @@ export function LedgerPage() {
   const { view } = useListView();
   const { rows: txs } = useCollection("loyaltyTransactions");
   const { allRows } = useData();
+  const invoiceNumbers = useInvoiceNumberRows();
   const nameOf = (id: string) => customerName(allRows, id);
 
   if (txs.length === 0) {
@@ -35,7 +38,7 @@ export function LedgerPage() {
               {Number(t["points"] ?? 0)} pts
             </p>
             <p className="text-xs text-muted-foreground">
-              {String(t["balanceBefore"])} → {String(t["balanceAfter"])} · {String(t["invoiceId"] ?? "")}
+              {String(t["balanceBefore"])} → {String(t["balanceAfter"])} · {loyaltyInvoiceReference(invoiceNumbers, t, t["invoiceId"] ?? "")}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">{String(t["reason"] ?? "")}</p>
           </div>
@@ -67,7 +70,7 @@ export function LedgerPage() {
                 {String(nameOf(String(t["customerId"])))}
                 <span className="ml-1 font-mono text-[11px] text-muted-foreground">{String(t["customerId"])}</span>
               </TableCell>
-              <TableCell className="font-mono text-xs">{String(t["invoiceId"] ?? "")}</TableCell>
+              <TableCell className="font-mono text-xs">{loyaltyInvoiceReference(invoiceNumbers, t, t["invoiceId"] ?? "")}</TableCell>
               <TableCell>
                 <Badge variant="secondary">{String(t["type"])}</Badge>
               </TableCell>

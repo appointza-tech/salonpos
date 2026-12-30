@@ -1,3 +1,4 @@
+import { invoiceReferenceNumber } from "@/pages/Invoices/invoice-number";
 import type { CouponPoolCode } from "@/pages/Coupons/coupon-code-pool";
 import type { CouponRule } from "@/pages/Coupons/coupon-schema";
 
@@ -22,6 +23,7 @@ export function downloadCouponCodesExcel(
   coupon: CouponRule,
   orgName: string,
   filter?: "all" | "available" | "used",
+  invoices?: Array<{ id?: unknown; invoiceNo?: unknown }>,
 ) {
   const rows =
     filter === "available"
@@ -59,7 +61,7 @@ export function downloadCouponCodesExcel(
         row.customerPhone,
         row.issuedAt,
         row.redeemedAt,
-        row.invoiceId,
+        invoices ? invoiceReferenceNumber(invoices, row.invoiceId) : row.invoiceId,
         row.discountAmount,
         row.locationName,
         orgName,

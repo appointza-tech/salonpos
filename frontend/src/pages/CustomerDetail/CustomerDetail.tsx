@@ -1,3 +1,5 @@
+import { invoiceNumberOf, invoiceReferenceNumber, loyaltyInvoiceReference } from "@/pages/Invoices/invoice-number";
+import { isMembershipSaleInvoice } from "@/pages/Memberships/membership-visit-history";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
@@ -191,6 +193,14 @@ export function CustomerDetailPage() {
   const loyaltyLedger = loyaltyRows ?? loyaltyTransactions;
   const upcoming = appointments.filter((a) => String(a["status"]) !== "Completed" && String(a["status"]) !== "Cancelled");
   const past = appointments.filter((a) => String(a["status"]) === "Completed" || String(a["status"]) === "Cancelled");
+  // POS bills are visits too; buying a membership plan is not a service visit.
+  const billedVisits = invoices.filter(
+    (inv) => String(inv["status"] ?? "") !== "Inactive" && String(inv["status"] ?? "") !== "Refunded" && !isMembershipSaleInvoice(inv),
+  );
+  const membershipSales = invoices.filter(
+    (inv) => String(inv["status"] ?? "") !== "Inactive" && isMembershipSaleInvoice(inv),
+  ).length;
+  const visitCount = Math.max(0, Number(customer["totalVisits"] ?? customer["visits"] ?? 0) - membershipSales);
 
   return (
     <div className="space-y-8">
@@ -227,7 +237,7 @@ export function CustomerDetailPage() {
           hint={`+${pointsDisplay.earned} earned · −${pointsDisplay.redeemed} redeemed`}
         />
         <StatCard icon={IndianRupee} label="Wallet" value={`₹${Number(customer["walletBalance"] ?? 0).toLocaleString("en-IN")}`} hint="Prepaid balance" />
-        <StatCard icon={RotateCcw} label="Visits" value={String(customer["totalVisits"] ?? customer["visits"] ?? 0)} hint={`Stamps ${Number(customer["stampsCurrent"] ?? 0)} · Last ${String(customer["lastVisit"] ?? "—")}`} />
+        <StatCard icon={RotateCcw} label="Visits" value={String(visitCount)} hint={`Stamps ${Number(customer["stampsCurrent"] ?? 0)} · Last ${String(customer["lastVisit"] ?? "—")}`} />
         <StatCard icon={Gift} label="Packages" value={String(memberships.filter((m) => m.isLive).length)} hint={`${memberships.length} total enrollment${memberships.length === 1 ? "" : "s"}`} />
       </section>
 
@@ -318,7 +328,7 @@ export function CustomerDetailPage() {
                     {String(t["balanceBefore"])} → {String(t["balanceAfter"])}
                   </p>
                   <p className="mt-1 font-mono text-xs text-muted-foreground">
-                    {String(t["referenceId"] ?? t["invoiceId"] ?? "—")}
+                    {loyaltyInvoiceReference(allRows["invoices"], t, t["referenceId"] ?? t["invoiceId"] ?? "—")}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">{String(t["reason"] ?? t["source"] ?? "")}</p>
                 </div>
@@ -351,7 +361,7 @@ export function CustomerDetailPage() {
                     <TableCell className="text-xs">
                       {String(t["balanceBefore"])} → {String(t["balanceAfter"])}
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{String(t["referenceId"] ?? t["invoiceId"] ?? "—")}</TableCell>
+                    <TableCell className="font-mono text-xs">{loyaltyInvoiceReference(allRows["invoices"], t, t["referenceId"] ?? t["invoiceId"] ?? "—")}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{String(t["reason"] ?? t["source"] ?? "")}</TableCell>
                   </TableRow>
                 ))}
@@ -377,7 +387,7 @@ export function CustomerDetailPage() {
         </Section>
 
         <Section title="Visit history" icon={CalendarDays}>
-          {past.length === 0 && checkins.length === 0 ? (
+          {past.length === 0 && checkins.length === 0 && billedVisits.length === 0 ? (
             <Empty text="No completed visits or check-ins." />
           ) : (
             <div className="space-y-4">
@@ -389,6 +399,18 @@ export function CustomerDetailPage() {
                     secondary: `${String(a["staff"] ?? "—")} · ${String(a["status"] ?? "")}`,
                   }))}
                 />
+              ) : null}
+              {billedVisits.length > 0 ? (
+                <div>
+                  <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Bills</p>
+                  <ItemList
+                    items={billedVisits.map((inv) => ({
+                      id: `inv-${inv.id}`,
+                      primary: `${invoiceNumberOf(inv)} · ${String(inv["date"] ?? "").slice(0, 10)}`,
+                      secondary: `${String(inv["items"] ?? "")} · ${String(inv["status"] ?? "")}`,
+                    }))}
+                  />
+                </div>
               ) : null}
               {checkins.length > 0 ? (
                 <div>
@@ -415,7 +437,7 @@ export function CustomerDetailPage() {
             <ItemList
               items={invoices.map((inv) => ({
                 id: String(inv.id),
-                primary: `${String(inv.id)} · ₹${Number(inv["total"] ?? 0).toLocaleString("en-IN")}`,
+                primary: `${invoiceNumberOf(inv)} · ₹${Number(inv["total"] ?? 0).toLocaleString("en-IN")}`,
                 secondary: `${String(inv["date"] ?? "")} · ${String(inv["items"] ?? "")} · ${String(inv["status"] ?? "")}`,
               }))}
             />
@@ -430,7 +452,7 @@ export function CustomerDetailPage() {
               items={products.map((p) => ({
                 id: String(p.id),
                 primary: `${String(p["skuName"] ?? p["skuId"] ?? p.id)} × ${Number(p["quantity"] ?? p["qtyOut"] ?? 1)}`,
-                secondary: `${String(p["date"] ?? "")} · ${String(p["type"])} · ${String(p["invoiceId"] ?? "")}`,
+                secondary: `${String(p["date"] ?? "")} · ${String(p["type"])} · ${invoiceReferenceNumber(allRows["invoices"], p["invoiceId"])}`,
               }))}
             />
           )}
@@ -459,7 +481,7 @@ export function CustomerDetailPage() {
                 items={offerRedemptions.map((r) => ({
                   id: String(r.id),
                   primary: String(r["offerTitle"] ?? r["offerId"] ?? "Offer"),
-                  secondary: `${String(r["status"] ?? "")} · ${String(r["issuedAt"] ?? "")}${r["invoiceId"] ? ` · ${String(r["invoiceId"])}` : ""}`,
+                  secondary: `${String(r["status"] ?? "")} · ${String(r["issuedAt"] ?? "")}${r["invoiceId"] ? ` · ${invoiceReferenceNumber(allRows["invoices"], r["invoiceId"])}` : ""}`,
                 }))}
               />
             </Section>

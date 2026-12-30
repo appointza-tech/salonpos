@@ -33,7 +33,7 @@ namespace Krios.Services.Krios
     {
         public static readonly string[] ReceptionistPaths =
         {
-            "/dashboard", "/front-desk", "/customers", "/appointments", "/pos", "/invoices", "/walk-in", "/services", "/feedback",
+            "/dashboard", "/front-desk", "/customers", "/appointments", "/pos", "/invoices", "/walk-in", "/services", "/feedback", "/expenses",
         };
 
         public static readonly string[] StylistPaths =
@@ -139,6 +139,9 @@ namespace Krios.Services.Krios
             // Any signed-in member may read role rows so the workspace can refresh permissions.
             if (read && string.Equals(controller, "Role", StringComparison.OrdinalIgnoreCase))
                 return true;
+            // Any signed-in user may read login history; the service returns only their rows unless they are Owner/Admin.
+            if (read && string.Equals(controller, "LoginHistory", StringComparison.OrdinalIgnoreCase))
+                return true;
             if (!ReadScreens.TryGetValue(controller, out var screens))
                 return false;
             var granted = Split(read ? profile.View : profile.Edit);
@@ -177,7 +180,16 @@ namespace Krios.Services.Krios
             {
                 var named = active.FirstOrDefault(r => string.Equals(r.Name, stored, StringComparison.OrdinalIgnoreCase));
                 if (named != null)
-                    return (NormalizeGrant(named.View), NormalizeGrant(named.Edit), named.Name, NormalizeCode(named.Code));
+                {
+                    var view = NormalizeGrant(named.View);
+                    var edit = NormalizeGrant(named.Edit);
+                    if (string.Equals(named.Name, "Receptionist", StringComparison.OrdinalIgnoreCase))
+                    {
+                        view = EnsurePath(view, "/expenses");
+                        edit = EnsurePath(edit, "/expenses");
+                    }
+                    return (view, edit, named.Name, NormalizeCode(named.Code));
+                }
 
                 var coded = active
                     .Where(r => string.Equals(r.Code, stored, StringComparison.OrdinalIgnoreCase))
@@ -271,6 +283,14 @@ namespace Krios.Services.Krios
         {
             var s = (value ?? "").Trim();
             return s.Length == 0 ? "" : s;
+        }
+
+        private static string EnsurePath(string grant, string path)
+        {
+            if (string.Equals(grant, "all", StringComparison.OrdinalIgnoreCase)) return grant;
+            var paths = grant.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (paths.Any(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase))) return grant;
+            return string.IsNullOrWhiteSpace(grant) ? path : grant + "," + path;
         }
 
         private static string Intersect(IEnumerable<string> grants)

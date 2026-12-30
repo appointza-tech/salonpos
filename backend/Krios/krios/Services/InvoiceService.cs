@@ -89,10 +89,11 @@ namespace Krios.Services.Krios
         public async Task<List<Invoice>> SelectTransaction(IDb db, InvoiceSelectReq req)
         {
             await EnsureInvoiceDiscountColumns(db);
-            const string query = @"
+            await InvoiceNumbering.EnsureSchema(db);
+            var query = @"
                 SELECT id, ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                        ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId""
+                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", " + InvoiceNoSelectExpr() + @"
                 FROM invoices
             ";
 
@@ -113,9 +114,21 @@ namespace Krios.Services.Krios
             var command = qb.GetCommand(db);
 
             var result = new List<Invoice>();
-            using DbDataReader reader = await db.Execute(command);
-            while (await reader.ReadAsync())
-                result.Add(Map(reader));
+            try
+            {
+                using DbDataReader reader = await db.Execute(command);
+                while (await reader.ReadAsync())
+                    result.Add(Map(reader));
+            }
+            catch (Exception ex) when (InvoiceNumbering.InvoiceNoColumnAvailable && InvoiceNumbering.IsUndefinedColumn(ex))
+            {
+                // invoiceNo missing on this database: read invoices without it (display falls back to INV-{id}).
+                result.Clear();
+                var fallback = BuildSelectCommand(db, req, query.Replace(InvoiceNoSelectExpr(), InvoiceNoSelectExpr(false)));
+                using DbDataReader reader = await db.Execute(fallback);
+                while (await reader.ReadAsync())
+                    result.Add(Map(reader));
+            }
 
             return result;
         }
@@ -124,7 +137,19 @@ namespace Krios.Services.Krios
         {
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
-            await InsertTransaction(db, entity);
+            await InvoiceNumbering.EnsureSchema(db);
+            // Number allocation and insert commit together.
+            await db.BeginTransaction();
+            try
+            {
+                await InsertTransaction(db, entity);
+                await db.CommitTransaction();
+            }
+            catch
+            {
+                await db.RollbackTransaction();
+                throw;
+            }
             return entity;
         }
 
@@ -132,16 +157,18 @@ namespace Krios.Services.Krios
         {
             await EnsureInvoiceDiscountColumns(db);
             await EnsureInvoiceClientRequestColumn(db);
-            const string query = @"
+            await InvoiceNumbering.AssignBeforeInsert(db, entity);
+            var withNo = InvoiceNumbering.InvoiceNoColumnAvailable;
+            var query = @"
                 INSERT INTO invoices (
                     ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                     ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                    ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""clientRequestId""
+                    ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", ""clientRequestId""" + (withNo ? @", ""invoiceNo""" : "") + @"
                 )
                 VALUES (
                     @orgId, @locationId, @customer, @outlet, @date, @items, @subtotal, @discount,
                     @membershipDiscount, @couponDiscount, @rewardDiscount, @pointsValue,
-                    @gstRate, @tax, @total, @payment, @status, @createdby, @createdon, @updatedby, @updatedon, @customerId, @membershipId, @clientRequestId
+                    @gstRate, @tax, @total, @payment, @status, @createdby, @createdon, @updatedby, @updatedon, @customerId, @membershipId, @clientRequestId" + (withNo ? ", @invoiceNo" : "") + @"
                 )
                 RETURNING id;
             ";
@@ -157,9 +184,12 @@ namespace Krios.Services.Krios
             var cmd = db.GetCommand(query);
             Bind(cmd, db, entity, includeId: false);
 
-            using var reader = await db.Execute(cmd);
-            if (await reader.ReadAsync())
-                entity.id = Convert.ToInt64(reader["id"]);
+            using (var reader = await db.Execute(cmd))
+            {
+                if (await reader.ReadAsync())
+                    entity.id = Convert.ToInt64(reader["id"]);
+            }
+            await InvoiceNumbering.StoreLegacyNumber(db, entity);
         }
 
         public async Task<Invoice> Update(Invoice entity)
@@ -333,6 +363,10 @@ namespace Krios.Services.Krios
                 };
                 await InsertTransaction(db, invoice);
 
+                var membershipSale = MembershipUsageRecorder.IsMembershipSale(req.lines);
+                if (!membershipSale && quote.membershipDiscount > 0)
+                    await RecordMembershipUsageTransaction(db, req, customer, invoice, effLocation, today);
+
                 foreach (var line in req.lines.Where(l => l.staffId > 0 || !string.IsNullOrWhiteSpace(l.staff)))
                 {
                     var staffRows = await staffService.SelectTransaction(db, new StaffSelectReq { orgId = req.orgId });
@@ -411,8 +445,12 @@ namespace Krios.Services.Krios
                     if (earned.ok) runningPoints = earned.balanceAfter;
                 }
 
-                customer.lastVisit = today;
-                customer.totalVisits += 1;
+                // Buying a membership plan is not a service visit.
+                if (!membershipSale)
+                {
+                    customer.lastVisit = today;
+                    customer.totalVisits += 1;
+                }
                 customer.points = runningPoints;
                 await customerService.UpdateTransaction(db, customer);
 
@@ -464,6 +502,43 @@ namespace Krios.Services.Krios
             }
         }
 
+        /// <summary>Writes membership visit-history rows (free services and membership discounts) for a paid bill.</summary>
+        private async Task RecordMembershipUsageTransaction(
+            IDb db, InvoiceCompleteSaleReq req, Customer customer, Invoice invoice, long locationId, DateTime today)
+        {
+            var memberships = await membershipService.SelectTransaction(db, new MembershipSelectReq { orgId = req.orgId });
+            var mem = MembershipBenefitCalculator.ResolveLiveMembership(memberships, customer);
+            if (mem == null) return;
+            var plans = await membershipPlanService.SelectTransaction(db, new MembershipPlanSelectReq { orgId = req.orgId });
+            var plan = plans.FirstOrDefault(p => p.id == mem.planId) ?? plans.FirstOrDefault(p => p.name == mem.plan);
+            var services = await serviceService.SelectTransaction(db, new ServiceSelectReq { orgId = req.orgId });
+            var usage = await membershipUsageService.SelectTransaction(db, new MembershipUsageSelectReq
+            {
+                orgId = req.orgId,
+                customerId = customer.id,
+            });
+            var lines = MembershipUsageRecorder.Describe(mem, plan, usage, services, req.lines);
+            foreach (var line in lines)
+            {
+                await membershipUsageService.InsertTransaction(db, new MembershipUsage
+                {
+                    orgId = req.orgId,
+                    locationId = locationId,
+                    customerId = customer.id,
+                    membershipId = mem.id,
+                    planId = plan?.id ?? mem.planId,
+                    invoiceId = invoice.id,
+                    serviceId = line.serviceId,
+                    serviceName = line.serviceName,
+                    quantity = line.quantity,
+                    type = line.type,
+                    benefitAmount = line.amount,
+                    status = "Active",
+                    usedOn = today,
+                });
+            }
+        }
+
         public async Task<InvoiceRefundRes> Refund(InvoiceRefundReq req)
         {
             using IDb db = await dbprovider.GetDb();
@@ -498,6 +573,14 @@ namespace Krios.Services.Krios
 
                 invoice.status = "Refunded";
                 await UpdateTransaction(db, invoice);
+                await MembershipUsageRecorder.EnsureSchema(db);
+                var usageOff = db.GetCommand(@"
+                    UPDATE ""membershipUsage"" SET status = 'Inactive', updatedon = @updatedon
+                    WHERE ""invoiceId"" = @invoiceId AND ""orgId"" = @orgId");
+                db.AddParameter(usageOff, "updatedon", DbTypes.Types.Date).Value = DateTime.UtcNow.Date;
+                db.AddParameter(usageOff, "invoiceId", DbTypes.Types.Long).Value = invoice.id;
+                db.AddParameter(usageOff, "orgId", DbTypes.Types.Long).Value = invoice.orgId;
+                await db.ExecuteNonQuery(usageOff);
                 await db.CommitTransaction();
                 return new InvoiceRefundRes { success = true };
             }
@@ -877,6 +960,7 @@ namespace Krios.Services.Krios
                 updatedon = ReadDate(reader, "updatedon"),
                 customerId = ReadLong(reader, "customerId"),
                 membershipId = ReadLong(reader, "membershipId"),
+                invoiceNo = ReadStringOptional(reader, "invoiceNo"),
             };
         }
 
@@ -908,15 +992,17 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "customerId", DbTypes.Types.Long).Value = entity.customerId;
             db.AddParameter(cmd, "membershipId", DbTypes.Types.Long).Value = entity.membershipId;
             db.AddParameter(cmd, "clientRequestId", DbTypes.Types.String).Value = entity.clientRequestId ?? "";
+            db.AddParameter(cmd, "invoiceNo", DbTypes.Types.String).Value = entity.invoiceNo ?? "";
         }
 
         private async Task<Invoice?> FindByClientRequestIdTransaction(IDb db, long orgId, string clientRequestId)
         {
             await EnsureInvoiceClientRequestColumn(db);
-            const string query = @"
+            await InvoiceNumbering.EnsureSchema(db);
+            var query = @"
                 SELECT id, ""orgId"", ""locationId"", customer, outlet, date, items, subtotal, discount,
                        ""membershipDiscount"", ""couponDiscount"", ""rewardDiscount"", ""pointsValue"",
-                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId""
+                       ""gstRate"", tax, total, payment, status, createdby, createdon, updatedby, updatedon, ""customerId"", ""membershipId"", " + InvoiceNoSelectExpr() + @"
                 FROM invoices
                 WHERE ""orgId"" = @orgId AND ""clientRequestId"" = @clientRequestId
                 LIMIT 1";
@@ -954,6 +1040,41 @@ namespace Krios.Services.Krios
         {
             var value = reader[column];
             return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+        }
+
+        private static string InvoiceNoSelectExpr() => InvoiceNoSelectExpr(InvoiceNumbering.InvoiceNoColumnAvailable);
+
+        private static string InvoiceNoSelectExpr(bool available) => available ? @"""invoiceNo""" : @"'' AS ""invoiceNo""";
+
+        private DbCommand BuildSelectCommand(IDb db, InvoiceSelectReq req, string query)
+        {
+            var qb = querybuilderprovider.GetQueryBuilder(query);
+            if (req.id > 0)
+                qb.AddParameter("id", "=", "id", req.id, DbTypes.Types.Long);
+            if (req.orgId > 0)
+                qb.AddParameter(@"""orgId""", "=", "orgId", req.orgId, DbTypes.Types.Long);
+            if (req.locationId > 0)
+                qb.AddParameter(@"""locationId""", "=", "locationId", req.locationId, DbTypes.Types.Long);
+            if (!string.IsNullOrWhiteSpace(req.status))
+                qb.AddParameter("status", "=", "status", req.status, DbTypes.Types.String);
+            else
+                qb.AddParameter("status", "<>", "status", "Inactive", DbTypes.Types.String);
+            qb.AddOrderBy(QueryBuilder.Order.DESC, "id");
+            return qb.GetCommand(db);
+        }
+
+        private static string ReadStringOptional(DbDataReader reader, string column)
+        {
+            try
+            {
+                var ord = reader.GetOrdinal(column);
+                var value = reader.GetValue(ord);
+                return value == DBNull.Value ? "" : value?.ToString() ?? "";
+            }
+            catch (IndexOutOfRangeException)
+            {
+                return "";
+            }
         }
 
         private static decimal ReadDecimalOptional(DbDataReader reader, string column)

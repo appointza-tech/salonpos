@@ -137,7 +137,7 @@ function mergeQuote(api: Awaited<ReturnType<typeof invoiceService.quote>>, local
       subtotal: api.subtotal,
       membershipDiscount: api.membershipDiscount,
       rewardDiscount: api.rewardDiscount,
-      rewardLines: api.rewardLines ?? local.rewardLines,
+      rewardLines: api.rewardLines?.length ? api.rewardLines : local.rewardLines,
       couponDiscount: localCoupon,
       couponLines,
       otherDiscount: api.otherDiscount,
@@ -157,7 +157,7 @@ function mergeQuote(api: Awaited<ReturnType<typeof invoiceService.quote>>, local
     subtotal: api.subtotal,
     membershipDiscount: api.membershipDiscount,
     rewardDiscount: api.rewardDiscount,
-    rewardLines: api.rewardLines ?? [],
+    rewardLines: api.rewardLines?.length ? api.rewardLines : local.rewardLines,
     couponDiscount,
     couponLines,
     otherDiscount: api.otherDiscount,
@@ -391,6 +391,7 @@ export function usePostSale() {
         const quote = mergeQuote(res.quote, quoteSale(input, allRows, tenant));
         const invoice: Row = {
           id: String(res.invoice.id),
+          invoiceNo: res.invoice.invoiceNo ?? "",
           orgId: String(res.invoice.orgId || orgId),
           customerId: String(res.invoice.customerId),
           customer: res.invoice.customer,

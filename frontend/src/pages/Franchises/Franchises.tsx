@@ -1,9 +1,16 @@
 import { useEffect } from "react";
 import { CrudPage, type ModuleDef } from "@/components/CrudPage";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCollection, type Row } from "@/store";
 import { useTenant } from "@/tenant";
+import {
+  INVOICE_PREFIX_MAX,
+  nextInvoiceNumbers,
+  normalizeOutletInvoicePrefix,
+  outletInvoicePrefixError,
+} from "@/pages/Invoices/invoice-number";
 
 const title = "Outlets";
 const description = "Manage outlets with address, ownership, GSTIN, GST % and royalty terms.";
@@ -42,6 +49,7 @@ const module: ModuleDef = {
     { name: "royalty", label: "Royalty %", type: "number", table: true },
     { name: "goLive", label: "Go-live date", type: "date", table: true },
     { name: "status", label: "Status", type: "select", options: ["Active", "Onboarding", "Suspended"], table: true, badge: true },
+    { name: "invoicePrefix", label: "Last invoice number used", table: true },
   ],
 };
 
@@ -52,6 +60,41 @@ function asIncludeFlag(value: unknown): "0" | "1" {
 function gstRateOf(row: Row | undefined): number {
   const n = Number(row?.["gstRate"]);
   return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function InvoicePrefixField({
+  editing,
+  setEditing,
+}: {
+  editing: Row;
+  setEditing: (row: Row) => void;
+}) {
+  const prefix = normalizeOutletInvoicePrefix(editing["invoicePrefix"]);
+  const error = outletInvoicePrefixError(prefix);
+  const example = prefix && !error ? nextInvoiceNumbers(prefix, 1)[0] : "";
+  return (
+    <div>
+      <Label htmlFor="invoicePrefix">Last invoice number used</Label>
+      <Input
+        id="invoicePrefix"
+        className="mt-1.5 uppercase"
+        maxLength={INVOICE_PREFIX_MAX}
+        placeholder="e.g. ABC123"
+        value={String(editing["invoicePrefix"] ?? "")}
+        onChange={(e) => setEditing({ ...editing, invoicePrefix: e.target.value.toUpperCase() })}
+      />
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        Optional. Enter the last invoice number used, for example ABC123.
+        {" "}<span className="font-medium text-foreground">
+          Next bill: <span className="font-mono">{example || "ABC124"}</span>
+        </span>.
+        {" "}Each bill counts up by one and never resets. Without a trailing number, bills start at 0001.
+        The counter never goes backwards. Up to 16 characters: capital letters, digits, - and /.
+        Leave blank to keep INV-55 style numbers. Existing invoices are not changed.
+      </p>
+      {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
+    </div>
+  );
 }
 
 function GstPriceModeField({
@@ -149,10 +192,12 @@ export function Page() {
         return asIncludeFlag(row["pricesIncludeGst"]) === "1" ? "Include GST" : "Exclude GST";
       }}
       renderFormField={(field, editing, setEditing) => {
+        if (field.name === "invoicePrefix") return <InvoicePrefixField editing={editing} setEditing={setEditing} />;
         if (field.name !== "pricesIncludeGst") return undefined;
         if (gstRateOf(editing) <= 0) return null;
         return <GstPriceModeField editing={editing} setEditing={setEditing} />;
       }}
+      validate={(row) => outletInvoicePrefixError(row["invoicePrefix"])}
       prepareNew={(row) => ({
         ...row,
         locationId: 0,
@@ -173,6 +218,7 @@ export function Page() {
           gstin,
           gstRate: gstin ? 5 : 0,
           pricesIncludeGst: gstin ? 1 : 0,
+          invoicePrefix: normalizeOutletInvoicePrefix(row["invoicePrefix"]),
         };
       }}
       onSaved={() => {
