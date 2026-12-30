@@ -6,13 +6,25 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 
-const outDir = process.env.KRIOS_WWWROOT || "D:/aravindan/build/kriosbuild/wwwroot";
+// Local `npm run build` writes to dist/. `dotnet publish` sets KRIOS_WWWROOT to the publish wwwroot.
+const outDir = process.env["KRIOS_WWWROOT"] || "dist";
 const urlsPath = path.resolve(outDir, "krios-urls.json");
+const publishing = Boolean(process.env["KRIOS_WWWROOT"]);
 let preservedUrls: string | undefined;
 try {
   preservedUrls = fs.readFileSync(urlsPath, "utf8");
 } catch {
   preservedUrls = undefined;
+}
+
+function isLoopbackApiUrl(raw: string | undefined) {
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw) as { frontendApiBaseUrl?: string };
+    return /localhost|127\.0\.0\.1/i.test(String(parsed.frontendApiBaseUrl ?? ""));
+  } catch {
+    return /localhost|127\.0\.0\.1/i.test(raw);
+  }
 }
 
 export default defineConfig({
@@ -28,7 +40,8 @@ export default defineConfig({
     {
       name: "preserve-krios-urls",
       closeBundle() {
-        if (preservedUrls) {
+        // Keep a custom deployed urls file, but never restore a localhost API URL into a publish folder.
+        if (preservedUrls && !(publishing && isLoopbackApiUrl(preservedUrls))) {
           try {
             fs.writeFileSync(urlsPath, preservedUrls);
           } catch {
@@ -76,6 +89,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
 });

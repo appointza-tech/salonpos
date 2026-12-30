@@ -17,7 +17,8 @@ import { parseProductNeeds, serializeProductNeeds, recipesForService, SERVICE_PR
 import { useStockService } from "@/pages/Inventory/stock";
 import { ImportOutletDialog } from "@/components/ImportOutletDialog";
 import { useTenant } from "@/tenant";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearch } from "@tanstack/react-router";
 
 const title = "Service Catalogue";
 const description =
@@ -217,12 +218,17 @@ export function Page() {
   const { org, location, locationId } = useTenant();
   const isStylist = user?.role === "STYLIST";
   const orgAssets = assets.filter((a) => String(a["orgId"]) === String(orgId));
-  const [importOpen, setImportOpen] = useState(() =>
-    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("import") === "1" : false,
-  );
-  const targetLocationId = locationId === "all" ? String(org.locations[0]?.locationId ?? "") : String(locationId);
+  const search = useSearch({ strict: false }) as { import?: string };
+  const wantsImport = search["import"] === "1";
+  const [importOpen, setImportOpen] = useState(wantsImport);
+  useEffect(() => {
+    if (wantsImport) setImportOpen(true);
+  }, [wantsImport]);
+  const targetLocationId = String(locationId);
   const targetOutletName =
-    location?.name ?? org.locations.find((l) => String(l.locationId) === targetLocationId)?.name ?? "this outlet";
+    locationId === "all"
+      ? "the selected outlet"
+      : (location?.name ?? org.locations.find((l) => String(l.locationId) === targetLocationId)?.name ?? "this outlet");
 
   function syncRecipes(row: Row) {
     const serviceId = String(row.id);
@@ -253,13 +259,15 @@ export function Page() {
       targetLocationId={targetLocationId}
       targetOutletName={targetOutletName}
       rows={(allRows["services"] ?? []).filter((s) => String(s["orgId"]) === String(orgId))}
-      onImport={async (picked) => {
+      onImport={async (picked, target) => {
+        const destId = target?.locationId || targetLocationId;
+        const destName = target?.name || targetOutletName;
         for (const row of picked) {
           await create("services", {
             ...row,
             id: 0,
-            locationId: Number(targetLocationId) || 0,
-            outlet: targetOutletName,
+            locationId: Number(destId) || 0,
+            outlet: destName,
           });
         }
       }}
@@ -270,13 +278,6 @@ export function Page() {
         subtitle: isStylist ? "Services you can book and deliver. Catalogue edits are for managers." : servicesModule.subtitle,
       }}
       newButtonLabel="Create service"
-      extraToolbar={() =>
-        isStylist ? null : (
-          <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-            Import from another outlet
-          </Button>
-        )
-      }
       readOnly={isStylist}
       canCreate={!isStylist}
       canDelete={!isStylist}
@@ -300,18 +301,21 @@ export function Page() {
           gstRate: gst.gstRate,
         };
       }}
-      extraToolbar={
-        isStylist
-          ? undefined
-          : ({ openNew }) => (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => openNew({ type: "Combo", category: "Hair", comboItems: "", productNeeds: "" })}
-        >
-          <Layers /> New combo
-        </Button>
-      )
+      extraToolbar={({ openNew }) =>
+        isStylist ? null : (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+              Import from another outlet
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => openNew({ type: "Combo", category: "Hair", comboItems: "", productNeeds: "" })}
+            >
+              <Layers /> New combo
+            </Button>
+          </>
+        )
       }
       extraFields={({ editing, setEditing, rows }) => (
         <>

@@ -131,12 +131,15 @@ export function Page() {
   const lockOutlet =
     (user?.role === "STYLIST" || user?.role === "STAFF") &&
     Boolean(user.locationId || location?.locationId);
-  const targetLocationId =
+  const targetLocationId = String(locationId);
+  const excelDefaultLocationId =
     locationId === "all" ? String(org.locations[0]?.locationId ?? "") : String(locationId);
   const targetOutletName =
-    location?.name ??
-    org.locations.find((l) => String(l.locationId) === targetLocationId)?.name ??
-    "this outlet";
+    locationId === "all"
+      ? "the selected outlet"
+      : (location?.name ??
+        org.locations.find((l) => String(l.locationId) === targetLocationId)?.name ??
+        "this outlet");
   const inlineFields = inventoryModule.fields
     .filter((f) => f.table && f.name !== "stock")
     .map((f) => f.name);
@@ -185,13 +188,15 @@ export function Page() {
         targetLocationId={targetLocationId}
         targetOutletName={targetOutletName}
         rows={(allRows["inventory"] ?? []).filter((s) => String(s["orgId"]) === String(orgId))}
-        onImport={async (picked) => {
+        onImport={async (picked, target) => {
+          const destId = target?.locationId || targetLocationId;
+          const destName = target?.name || targetOutletName;
           for (const row of picked) {
             await create("inventory", {
               ...row,
               id: 0,
-              locationId: Number(targetLocationId) || 0,
-              outlet: targetOutletName,
+              locationId: Number(destId) || 0,
+              outlet: destName,
               stock: 0,
             });
           }
@@ -208,7 +213,7 @@ export function Page() {
         defaultOutlet={
           org.locations
             .map((l) => ({ locationId: Number(l.locationId) || 0, name: l.name }))
-            .find((l) => String(l.locationId) === targetLocationId) ?? null
+            .find((l) => String(l.locationId) === excelDefaultLocationId) ?? null
         }
         lockOutlet={Boolean(lockOutlet)}
         existing={(allRows["inventory"] ?? [])

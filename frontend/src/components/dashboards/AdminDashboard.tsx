@@ -301,6 +301,7 @@ export function AdminDashboard() {
             },
             {
               to: "/services",
+              search: { import: "1" as const },
               icon: Upload,
               color: "bg-muted text-muted-foreground",
               title: "Import services",
@@ -321,26 +322,35 @@ export function AdminDashboard() {
               text: "Reminders and offers via WhatsApp.",
               badge: waOn ? "ON" : "OFF",
             },
-          ].map((action) => (
-            <Link
-              key={action.title}
-              to={action.to}
-              className="relative rounded-xl border border-border p-4 transition-colors hover:bg-accent"
-            >
-              {"badge" in action && action.badge && (
-                <Badge variant="secondary" className="absolute top-3 right-3 text-[10px]">
-                  {action.badge}
-                </Badge>
-              )}
-              <span
-                className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}
-              >
-                <action.icon className="size-4" />
-              </span>
-              <p className="mt-3 text-sm font-semibold">{action.title}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{action.text}</p>
-            </Link>
-          ))}
+          ].map((action) => {
+            const body = (
+              <>
+                {"badge" in action && action.badge && (
+                  <Badge variant="secondary" className="absolute top-3 right-3 text-[10px]">
+                    {action.badge}
+                  </Badge>
+                )}
+                <span
+                  className={`inline-flex size-9 items-center justify-center rounded-lg ${action.color}`}
+                >
+                  <action.icon className="size-4" />
+                </span>
+                <p className="mt-3 text-sm font-semibold">{action.title}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{action.text}</p>
+              </>
+            );
+            const className =
+              "relative rounded-xl border border-border p-4 transition-colors hover:bg-accent";
+            return "search" in action ? (
+              <Link key={action.title} to={action.to} search={action.search} className={className}>
+                {body}
+              </Link>
+            ) : (
+              <Link key={action.title} to={action.to} className={className}>
+                {body}
+              </Link>
+            );
+          })}
         </div>
       </section>
 
