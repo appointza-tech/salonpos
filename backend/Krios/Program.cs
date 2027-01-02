@@ -62,6 +62,8 @@ namespace Krios
 
             builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
             builder.Services.Configure<ApplicationEnvironment>(builder.Configuration.GetSection("ApplicationSettings"));
+            builder.Services.Configure<GooglePlacesOptions>(builder.Configuration.GetSection("GooglePlaces"));
+            builder.Services.AddHttpClient<Krios.Services.Krios.GooglePlacesClient>();
             builder.Services.Configure<MailSettings>(builder.Configuration.GetSection("Mail"));
             builder.Services.Configure<ApiPerfLogOptions>(builder.Configuration.GetSection("ApiPerfLog"));
             builder.Services.AddSingleton<ApiPerfLogWriter>();

@@ -161,6 +161,9 @@ namespace Krios.Services.Krios
         phone = loc.phone ?? "",
         city = loc.city ?? "",
         googleMapsUrl = loc.googleMapsUrl ?? "",
+        placeId = FirstNonEmpty(loc.googlePlaceId, loc.placeId),
+        googlePlaceId = FirstNonEmpty(loc.googlePlaceId, loc.placeId),
+        googleReviewLink = loc.googleReviewLink ?? "",
       };
       if (loc.lat != 0 || loc.lng != 0)
       {
@@ -501,6 +504,7 @@ namespace Krios.Services.Krios
         rewardWheelWeights = org.rewardWheelWeights ?? "",
         rewardScratchWeights = org.rewardScratchWeights ?? "",
         rewardCustomerTierWeights = org.rewardCustomerTierWeights ?? "",
+        googleReviewMinRating = OrganizationService.NormalizeGoogleReviewMinRating(org.googleReviewMinRating),
         location = loc != null ? MapPublicLocation(loc, orgKey) : null,
         locations = locations.Select(l => MapPublicLocation(l, orgKey)).ToList(),
         services = services.Select(MapPublicService).ToList(),
@@ -890,11 +894,34 @@ namespace Krios.Services.Krios
         channel = string.IsNullOrWhiteSpace(req.channel) ? "Walk-in" : req.channel.Trim(),
         status = "New",
         comment = req.comment?.Trim() ?? "",
+        googleReviewPrompted = req.googleReviewPrompted,
+        googleReviewClicked = req.googleReviewClicked,
         createdby = "public",
         updatedby = "public",
       };
       feedback = await feedbackService.Insert(feedback);
       return new PublicSubmitFeedbackRes { feedback = feedback, message = "Thanks for your feedback" };
+    }
+
+    public async Task<bool> MarkGoogleReviewClicked(string slug, GoogleReviewClickReq req)
+    {
+      var (_, orgKey) = await ResolveOrg(slug);
+      if (req.feedbackId <= 0)
+        throw new AppException(AppException.ErrorCodes.BadRequest, "Feedback is required");
+      var rows = await feedbackService.Select(new FeedbackSelectReq { id = req.feedbackId, orgId = orgKey });
+      if (rows.Count == 0)
+        throw new AppException(AppException.ErrorCodes.BadRequest, "Feedback not found");
+      return await feedbackService.MarkGoogleReviewClicked(req.feedbackId, orgKey);
+    }
+
+    private static string FirstNonEmpty(params string?[] values)
+    {
+      foreach (var value in values)
+      {
+        var trimmed = (value ?? "").Trim();
+        if (trimmed.Length > 0) return trimmed;
+      }
+      return "";
     }
 
     public async Task<CustomerValidateWalkInCodeRes> ValidateWalkInCode(string slug, CustomerValidateWalkInCodeReq req)

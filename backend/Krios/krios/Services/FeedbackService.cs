@@ -9,6 +9,7 @@ namespace Krios.Services.Krios
         private readonly IDbProvider dbprovider;
         private readonly IQueryBuilderProvider querybuilderprovider;
         private readonly RequestState requeststate;
+        private static bool googleReviewColumnsReady;
 
         public FeedbackService(
             IDbProvider dbprovider,
@@ -29,8 +30,9 @@ namespace Krios.Services.Krios
 
         public async Task<List<Feedback>> SelectTransaction(IDb db, FeedbackSelectReq req)
         {
+            await EnsureGoogleReviewColumns(db);
             const string query = @"
-                SELECT id, ""orgId"", ""locationId"", customer, invoice, staff, outlet, date, rating, nps, channel, status, comment, createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", customer, invoice, staff, outlet, date, rating, nps, channel, status, comment, ""googleReviewPrompted"", ""googleReviewClicked"", createdby, createdon, updatedby, updatedon
                 FROM feedback
             ";
 
@@ -68,12 +70,13 @@ namespace Krios.Services.Krios
 
         public async Task InsertTransaction(IDb db, Feedback entity)
         {
+            await EnsureGoogleReviewColumns(db);
             const string query = @"
                 INSERT INTO feedback (
-                    ""orgId"", ""locationId"", customer, invoice, staff, outlet, date, rating, nps, channel, status, comment, createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", customer, invoice, staff, outlet, date, rating, nps, channel, status, comment, ""googleReviewPrompted"", ""googleReviewClicked"", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @customer, @invoice, @staff, @outlet, @date, @rating, @nps, @channel, @status, @comment, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @customer, @invoice, @staff, @outlet, @date, @rating, @nps, @channel, @status, @comment, @googleReviewPrompted, @googleReviewClicked, @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -104,6 +107,7 @@ namespace Krios.Services.Krios
 
         public async Task<bool> UpdateTransaction(IDb db, Feedback entity)
         {
+            await EnsureGoogleReviewColumns(db);
             const string query = @"
                 UPDATE feedback SET
                     ""orgId"" = @orgId,
@@ -118,6 +122,8 @@ namespace Krios.Services.Krios
                     channel = @channel,
                     status = @status,
                     comment = @comment,
+                    ""googleReviewPrompted"" = @googleReviewPrompted,
+                    ""googleReviewClicked"" = @googleReviewClicked,
                     createdby = @createdby,
                     createdon = @createdon,
                     updatedby = @updatedby,
@@ -175,6 +181,8 @@ namespace Krios.Services.Krios
                 channel = reader["channel"]?.ToString() ?? "",
                 status = reader["status"]?.ToString() ?? "",
                 comment = reader["comment"]?.ToString() ?? "",
+                googleReviewPrompted = ReadLong(reader, "googleReviewPrompted"),
+                googleReviewClicked = ReadLong(reader, "googleReviewClicked"),
                 createdby = reader["createdby"]?.ToString() ?? "",
                 createdon = ReadDate(reader, "createdon"),
                 updatedby = reader["updatedby"]?.ToString() ?? "",
@@ -198,16 +206,57 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "channel", DbTypes.Types.String).Value = entity.channel ?? "";
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
             db.AddParameter(cmd, "comment", DbTypes.Types.String).Value = entity.comment ?? "";
+            db.AddParameter(cmd, "googleReviewPrompted", DbTypes.Types.Long).Value = entity.googleReviewPrompted;
+            db.AddParameter(cmd, "googleReviewClicked", DbTypes.Types.Long).Value = entity.googleReviewClicked;
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = entity.updatedby ?? "";
             db.AddParameter(cmd, "updatedon", DbTypes.Types.Date).Value = entity.updatedon ?? DateTime.UtcNow.Date;
         }
 
+        public async Task<bool> MarkGoogleReviewClicked(long feedbackId, long orgId)
+        {
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+            await EnsureGoogleReviewColumns(db);
+            var cmd = db.GetCommand(@"
+                UPDATE feedback
+                SET ""googleReviewClicked"" = 1,
+                    ""googleReviewPrompted"" = 1,
+                    updatedon = @updatedon
+                WHERE id = @id AND ""orgId"" = @orgId");
+            db.AddParameter(cmd, "id", DbTypes.Types.Long).Value = feedbackId;
+            db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = orgId;
+            db.AddParameter(cmd, "updatedon", DbTypes.Types.Date).Value = DateTime.UtcNow.Date;
+            return await db.ExecuteNonQuery(cmd) > 0;
+        }
+
+        public static async Task EnsureGoogleReviewColumns(IDb db)
+        {
+            if (googleReviewColumnsReady) return;
+            try
+            {
+                await db.ExecuteNonQuery(db.GetCommand(@"ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ""googleReviewPrompted"" BIGINT DEFAULT 0;"));
+                await db.ExecuteNonQuery(db.GetCommand(@"ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ""googleReviewClicked"" BIGINT DEFAULT 0;"));
+                googleReviewColumnsReady = true;
+            }
+            catch
+            {
+                // Column may already exist; Map uses a safe reader.
+            }
+        }
+
         private static long ReadLong(DbDataReader reader, string column)
         {
-            var value = reader[column];
-            return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+            try
+            {
+                var value = reader[column];
+                return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+            }
+            catch
+            {
+                return 0;
+            }
         }
 
         private static DateTime? ReadDate(DbDataReader reader, string column)

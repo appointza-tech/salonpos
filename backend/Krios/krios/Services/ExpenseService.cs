@@ -9,15 +9,18 @@ namespace Krios.Services.Krios
         private readonly IDbProvider dbprovider;
         private readonly IQueryBuilderProvider querybuilderprovider;
         private readonly RequestState requeststate;
+        private readonly LocationService locationService;
 
         public ExpenseService(
             IDbProvider dbprovider,
             IQueryBuilderProvider querybuilderprovider,
-            RequestState requeststate)
+            RequestState requeststate,
+            LocationService locationService)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
             this.requeststate = requeststate;
+            this.locationService = locationService;
         }
 
         public async Task<List<Expense>> Select(ExpenseSelectReq req)
@@ -96,6 +99,50 @@ namespace Krios.Services.Krios
             await db.Connect();
             await InsertTransaction(db, entity);
             return entity;
+        }
+
+        public async Task<ExpenseImportRes> Import(ExpenseImportReq req)
+        {
+            if (req.orgId <= 0)
+                throw new AppException(AppException.ErrorCodes.BadRequest, "Organisation is required.");
+            var rows = req.rows ?? new List<Expense>();
+            if (rows.Count == 0)
+                throw new AppException(AppException.ErrorCodes.BadRequest, "No expense rows to import.");
+
+            var outlets = await locationService.Select(new LocationSelectReq { orgId = req.orgId });
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+            await db.BeginTransaction();
+            var result = new ExpenseImportRes();
+            try
+            {
+                foreach (var row in rows)
+                {
+                    row.orgId = req.orgId;
+                    var outlet = outlets.FirstOrDefault(l =>
+                        (l.locationId > 0 ? l.locationId : l.id) == row.locationId || l.id == row.locationId);
+                    if (row.locationId <= 0 || outlet == null || outlet.orgId != req.orgId)
+                        throw new AppException(AppException.ErrorCodes.BadRequest, "One or more expenses have an unknown outlet.");
+                    if (string.IsNullOrWhiteSpace(row.category) || row.amount <= 0)
+                        throw new AppException(AppException.ErrorCodes.BadRequest, "Each imported expense needs a category and an amount greater than zero.");
+                    row.locationId = outlet.locationId > 0 ? outlet.locationId : outlet.id;
+                    if (string.IsNullOrWhiteSpace(row.outlet))
+                        row.outlet = outlet.name ?? "";
+                    if (row.date == null)
+                        row.date = SalonClock.Today();
+                    row.status = "Pending";
+                    await InsertTransaction(db, row);
+                    result.items.Add(row);
+                    result.created++;
+                }
+                await db.CommitTransaction();
+                return result;
+            }
+            catch
+            {
+                await db.RollbackTransaction();
+                throw;
+            }
         }
 
         public async Task InsertTransaction(IDb db, Expense entity)

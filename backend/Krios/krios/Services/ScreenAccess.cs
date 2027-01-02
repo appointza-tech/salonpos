@@ -105,6 +105,8 @@ namespace Krios.Services.Krios
         {
             "Select", "Get", "Entity", "Quote", "Remaining", "CheckAvailability", "ValidateAtPos",
             "LookupAtPos", "LookupProfileOnly", "LoyaltySummary", "ValidateWalkInCode",
+            "PlaceDetails",
+            "Frequent",
         };
 
         private static readonly HashSet<string> ClampControllers = new(StringComparer.OrdinalIgnoreCase)

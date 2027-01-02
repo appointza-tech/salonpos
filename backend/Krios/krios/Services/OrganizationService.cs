@@ -59,7 +59,7 @@ namespace Krios.Services.Krios
                     ""earnUnitRupees"", ""pointsPerUnit"", ""loyaltyMinSpend"",
                     ""rewardWheelWeights"", ""rewardScratchWeights"", ""rewardCustomerTierWeights"",
                     ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings"",
-                    theme, ""customerSharing""
+                    theme, ""customerSharing"", ""googleReviewMinRating""
                 FROM organizations
             ";
 
@@ -117,7 +117,7 @@ namespace Krios.Services.Krios
                     ""earnUnitRupees"", ""pointsPerUnit"", ""loyaltyMinSpend"",
                     ""rewardWheelWeights"", ""rewardScratchWeights"", ""rewardCustomerTierWeights"",
                     ""publicBookingShowPrizeWheel"", ""publicBookingShowScratchCard"", ""walkInRewardMode"", ""bookingRules"", ""referralRules"", ""growthClaimPool"", ""billSettings"",
-                    theme, ""customerSharing""
+                    theme, ""customerSharing"", ""googleReviewMinRating""
                 )
                 VALUES (
                     @orgId, @locationId, @name, @slug, @domain, @website,
@@ -128,7 +128,7 @@ namespace Krios.Services.Krios
                     @earnUnitRupees, @pointsPerUnit, @loyaltyMinSpend,
                     @rewardWheelWeights, @rewardScratchWeights, @rewardCustomerTierWeights,
                     @publicBookingShowPrizeWheel, @publicBookingShowScratchCard, @walkInRewardMode, @bookingRules, @referralRules, @growthClaimPool, @billSettings,
-                    @theme, @customerSharing
+                    @theme, @customerSharing, @googleReviewMinRating
                 )
                 RETURNING id;
             ";
@@ -242,7 +242,8 @@ namespace Krios.Services.Krios
                     ""growthClaimPool"" = @growthClaimPool,
                     ""billSettings"" = @billSettings,
                     theme = @theme,
-                    ""customerSharing"" = @customerSharing
+                    ""customerSharing"" = @customerSharing,
+                    ""googleReviewMinRating"" = @googleReviewMinRating
                 WHERE id = @id
             ";
 
@@ -323,6 +324,7 @@ namespace Krios.Services.Krios
                 billSettings = ReadString(reader, "billSettings"),
                 theme = ReadString(reader, "theme"),
                 customerSharing = CustomerSharing.Normalize(ReadString(reader, "customerSharing")),
+                googleReviewMinRating = NormalizeGoogleReviewMinRating(ReadLongSafe(reader, "googleReviewMinRating", 4)),
             };
         }
 
@@ -370,6 +372,14 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "billSettings", DbTypes.Types.String).Value = org.billSettings ?? "";
             db.AddParameter(cmd, "theme", DbTypes.Types.String).Value = org.theme ?? "";
             db.AddParameter(cmd, "customerSharing", DbTypes.Types.String).Value = CustomerSharing.Normalize(org.customerSharing);
+            db.AddParameter(cmd, "googleReviewMinRating", DbTypes.Types.Long).Value = NormalizeGoogleReviewMinRating(org.googleReviewMinRating);
+        }
+
+        public static long NormalizeGoogleReviewMinRating(long value)
+        {
+            if (value < 1) return 4;
+            if (value > 5) return 5;
+            return value;
         }
 
         private static async Task EnsureLogoColumn(IDb db)
@@ -391,6 +401,8 @@ namespace Krios.Services.Krios
             await db.ExecuteNonQuery(theme);
             var sharing = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""customerSharing"" TEXT DEFAULT 'shared';");
             await db.ExecuteNonQuery(sharing);
+            var googleMin = db.GetCommand(@"ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""googleReviewMinRating"" BIGINT DEFAULT 4;");
+            await db.ExecuteNonQuery(googleMin);
             themeColumnReady = true;
         }
 
@@ -445,6 +457,19 @@ namespace Krios.Services.Krios
         {
             var value = reader[column];
             return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+        }
+
+        private static long ReadLongSafe(DbDataReader reader, string column, long fallback)
+        {
+            try
+            {
+                var value = reader[column];
+                return value == DBNull.Value ? fallback : Convert.ToInt64(value);
+            }
+            catch
+            {
+                return fallback;
+            }
         }
 
         private static decimal ReadDecimal(DbDataReader reader, string column)

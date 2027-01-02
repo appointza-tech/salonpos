@@ -1,7 +1,7 @@
 import { reprintInvoiceNumber, resolveInvoiceNumber } from "@/pages/Invoices/invoice-number";
 import { membershipPlanBenefitLabel } from "@/pages/Memberships/membership-visit-history";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, UserCheck, Plus, Minus, Trash2, Receipt, Send, X, CalendarCheck, CreditCard, Printer } from "lucide-react";
+import { Search, UserCheck, Plus, Minus, Trash2, Receipt, Send, X, CalendarCheck, CreditCard, Printer, Pin } from "lucide-react";
 import { toast } from "sonner";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,8 @@ import {
   type PrintBillInput,
 } from "@/pages/Bill/print-bill";
 import { rowsAtLocation, servicesAtOutlet } from "@/pages/Book/booking";
+import { serviceService } from "@/services/service.service";
+import { isExpenseOwnerOrAdmin } from "@/pages/Expenses/expense-approval";
 
 const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
@@ -195,6 +197,8 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
   const [stylist, setStylist] = useState(prefillStaffId);
   const [serviceQuery, setServiceQuery] = useState("");
   const [tab, setTab] = useState<"services" | "products">("services");
+  const [frequent, setFrequent] = useState<Array<{ serviceId: number; name: string; count: number; pinned: boolean }>>([]);
+  const canPinFrequent = isExpenseOwnerOrAdmin(user?.roleName, user?.role);
   const [cart, setCart] = useState<BillLine[]>(() =>
     prefill ? billLinesFromAppointment(prefill, catalog, staff, billSettings.defaultGstRate) : [],
   );
@@ -420,6 +424,33 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
     }
     return productPool.filter((p) => !q || `${p["name"]} ${p["brand"]}`.toLowerCase().includes(q));
   }, [services, products, serviceQuery, tab, locationId, org.orgId, orgServices, posBillOutletId]);
+
+  const frequentOutletId = Number(posBillOutletId && posBillOutletId !== "0" ? posBillOutletId : locationId) || 0;
+  useEffect(() => {
+    if (!org.orgId || frequentOutletId <= 0) {
+      setFrequent([]);
+      return;
+    }
+    let cancelled = false;
+    void serviceService
+      .frequent({ orgId: Number(org.orgId) || 0, locationId: frequentOutletId, limit: 8 })
+      .then((res) => {
+        if (!cancelled) setFrequent(res.items ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setFrequent([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [org.orgId, frequentOutletId, catalog.length]);
+
+  const frequentRows = useMemo(() => {
+    const pool = orgServices.length ? orgServices : services;
+    return frequent
+      .map((item) => pool.find((s) => String(s.id) === String(item.serviceId)))
+      .filter((row): row is Row => Boolean(row));
+  }, [frequent, orgServices, services]);
 
   const { quote, loading: quoteLoading } = useSaleQuote(
     {
@@ -1016,6 +1047,55 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               />
             </div>
           </div>
+          {tab === "services" && frequentRows.length > 0 && !serviceQuery.trim() ? (
+            <div className="border-b border-border p-2.5">
+              <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Frequent</p>
+              <div className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible xl:grid-cols-4">
+                {frequentRows.map((s) => {
+                  const meta = frequent.find((item) => String(item.serviceId) === String(s.id));
+                  return (
+                    <div key={`freq-${String(s.id)}`} className="flex min-w-[9.5rem] items-stretch gap-1 sm:min-w-0">
+                      <button
+                        type="button"
+                        data-testid="pos-frequent-item"
+                        data-item-name={String(s["name"] ?? "")}
+                        onClick={() => addLine(s, "service")}
+                        className="min-w-0 flex-1 rounded-lg border border-primary/30 bg-primary/5 p-2 text-left"
+                      >
+                        <p className="truncate text-sm font-medium">{String(s["name"])}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {meta?.pinned ? "Pinned" : meta?.count ? `${meta.count} sold` : "Shortcut"}
+                          {" · "}
+                          {money(Number(s["price"] ?? 0))}
+                        </p>
+                      </button>
+                      {canPinFrequent ? (
+                        <button
+                          type="button"
+                          aria-label={meta?.pinned ? `Unpin ${String(s["name"])}` : `Pin ${String(s["name"])}`}
+                          className="rounded-lg border border-border px-2 text-muted-foreground hover:text-primary"
+                          onClick={() => {
+                            if (frequentOutletId <= 0) return;
+                            void serviceService
+                              .pinFrequent({
+                                orgId: Number(org.orgId) || 0,
+                                locationId: frequentOutletId,
+                                serviceId: Number(s.id) || 0,
+                                pinned: !meta?.pinned,
+                              })
+                              .then((res) => setFrequent(res.items ?? []))
+                              .catch((err) => toast.error(err instanceof Error ? err.message : "Could not update pin"));
+                          }}
+                        >
+                          <Pin className={`size-3.5 ${meta?.pinned ? "fill-current text-primary" : ""}`} />
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
           <div className="grid gap-2 p-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {catalogue.length === 0 ? (
               <div className="sm:col-span-2 xl:col-span-3 2xl:col-span-4 py-6 text-center">
@@ -1036,13 +1116,13 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
               </div>
             ) : (
               catalogue.map((s) => (
+                <div key={String(s.id)} className="relative">
                 <button
-                  key={String(s.id)}
                   type="button"
                   data-testid="pos-catalogue-item"
                   data-item-name={String(s["name"] ?? "")}
                   onClick={() => addLine(s, tab === "services" ? "service" : "product")}
-                  className="rounded-lg border border-border p-2 text-left transition-colors hover:border-primary hover:bg-accent"
+                  className="w-full rounded-lg border border-border p-2 text-left transition-colors hover:border-primary hover:bg-accent"
                 >
                   <p className="flex items-center gap-2 text-sm font-medium">
                     {tab === "services" ? <ServiceThumb imageId={s["imageId"]} name={String(s["name"])} size={28} /> : null}
@@ -1082,6 +1162,36 @@ export function PosTerminal({ prefill, onBilled }: { prefill?: Row | null; onBil
                       : ""}
                   </p>
                 </button>
+                {tab === "services" && canPinFrequent ? (
+                  <button
+                    type="button"
+                    aria-label={`Pin ${String(s["name"] ?? "service")}`}
+                    className="absolute top-1.5 right-1.5 rounded-md p-1 text-muted-foreground hover:text-primary"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (frequentOutletId <= 0) return;
+                      const pinned = frequent.some((item) => String(item.serviceId) === String(s.id) && item.pinned);
+                      void serviceService
+                        .pinFrequent({
+                          orgId: Number(org.orgId) || 0,
+                          locationId: frequentOutletId,
+                          serviceId: Number(s.id) || 0,
+                          pinned: !pinned,
+                        })
+                        .then((res) => setFrequent(res.items ?? []))
+                        .catch((err) => toast.error(err instanceof Error ? err.message : "Could not update pin"));
+                    }}
+                  >
+                    <Pin
+                      className={`size-3.5 ${
+                        frequent.some((item) => String(item.serviceId) === String(s.id) && item.pinned)
+                          ? "fill-current text-primary"
+                          : ""
+                      }`}
+                    />
+                  </button>
+                ) : null}
+                </div>
               ))
             )}
           </div>

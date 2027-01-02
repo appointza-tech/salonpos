@@ -17,6 +17,8 @@ import { parseProductNeeds, serializeProductNeeds, recipesForService, SERVICE_PR
 import { useStockService } from "@/pages/Inventory/stock";
 import { ImportOutletDialog } from "@/components/ImportOutletDialog";
 import { useTenant } from "@/tenant";
+import { canSwitchOutlets } from "@/outlet-scope";
+import { serviceService } from "@/services/service.service";
 import { useEffect, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 
@@ -212,7 +214,7 @@ const NONE = "__none__";
 
 export function Page() {
   const { user } = useAuth();
-  const { allRows, create, remove, orgId } = useData();
+  const { allRows, create, remove, orgId, reloadCollections } = useData();
   const { rows: assets } = useCollection("assets");
   const { rows: franchises } = useCollection("franchises");
   const { org, location, locationId } = useTenant();
@@ -221,6 +223,8 @@ export function Page() {
   const search = useSearch({ strict: false }) as { import?: string };
   const wantsImport = search["import"] === "1";
   const [importOpen, setImportOpen] = useState(wantsImport);
+  const [applyIds, setApplyIds] = useState<string[]>([]);
+  const canApplyAcross = canSwitchOutlets(user) && !isStylist;
   useEffect(() => {
     if (wantsImport) setImportOpen(true);
   }, [wantsImport]);
@@ -252,24 +256,26 @@ export function Page() {
     <>
     <ImportOutletDialog
       open={importOpen}
-      onOpenChange={setImportOpen}
-      title="Import services from another outlet"
+      onOpenChange={(open) => {
+        setImportOpen(open);
+        if (!open) setApplyIds([]);
+      }}
+      title={applyIds.length ? "Apply services to other outlets" : "Apply services across outlets"}
       noun="services"
       outlets={org.locations.map((l) => ({ locationId: String(l.locationId), name: l.name }))}
       targetLocationId={targetLocationId}
       targetOutletName={targetOutletName}
       rows={(allRows["services"] ?? []).filter((s) => String(s["orgId"]) === String(orgId))}
-      onImport={async (picked, target) => {
-        const destId = target?.locationId || targetLocationId;
-        const destName = target?.name || targetOutletName;
-        for (const row of picked) {
-          await create("services", {
-            ...row,
-            id: 0,
-            locationId: Number(destId) || 0,
-            outlet: destName,
-          });
-        }
+      presetItemIds={applyIds.length ? applyIds : undefined}
+      sourceLocked={applyIds.length > 0}
+      onApply={async (itemIds, targetLocationIds) => {
+        const result = await serviceService.applyToOutlets({
+          orgId: Number(orgId) || 0,
+          itemIds,
+          targetLocationIds,
+        });
+        await reloadCollections(["services"]);
+        return result;
       }}
     />
     <CrudPage
@@ -304,9 +310,11 @@ export function Page() {
       extraToolbar={({ openNew }) =>
         isStylist ? null : (
           <>
-            <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-              Import from another outlet
-            </Button>
+            {canApplyAcross ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                Apply across outlets
+              </Button>
+            ) : null}
             <Button
               size="sm"
               variant="outline"
@@ -316,6 +324,23 @@ export function Page() {
             </Button>
           </>
         )
+      }
+      rowActions={
+        canApplyAcross
+          ? (row) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setApplyIds([String(row.id)]);
+                  setImportOpen(true);
+                }}
+              >
+                Apply to other outlets
+              </Button>
+            )
+          : undefined
       }
       extraFields={({ editing, setEditing, rows }) => (
         <>

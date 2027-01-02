@@ -45,6 +45,8 @@ namespace Krios.Models.Krios
         public string theme { get; set; } = "";
         /// <summary>shared (default) or separate — customer profiles across outlets.</summary>
         public string customerSharing { get; set; } = "shared";
+        /// <summary>Minimum star rating that shows the Google review prompt. Default 4.</summary>
+        public long googleReviewMinRating { get; set; } = 4;
     }
 
     public class OrganizationSelectReq

@@ -116,6 +116,19 @@ namespace Krios.Controllers.Krios
       });
     }
 
+    [HttpPost("google-review-click")]
+    public async Task<ActionResult<ActionRes<bool>>> GoogleReviewClick(
+      string slug,
+      [FromBody] ActionReq<GoogleReviewClickReq> req)
+    {
+      if (req?.item == null)
+        return BadRequest(new { message = "Feedback is required." });
+      return Ok(new ActionRes<bool>
+      {
+        item = await publicSalonService.MarkGoogleReviewClicked(slug, req.item),
+      });
+    }
+
     [HttpPost("validate-walk-in-code")]
     public async Task<ActionResult<ActionRes<CustomerValidateWalkInCodeRes>>> ValidateWalkInCode(
       string slug,

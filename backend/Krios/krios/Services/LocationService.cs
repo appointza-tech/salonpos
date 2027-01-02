@@ -10,6 +10,7 @@ namespace Krios.Services.Krios
         private readonly IQueryBuilderProvider querybuilderprovider;
         private readonly RequestState requeststate;
         private static bool statePincodeReady;
+        private static bool googleColumnsReady;
 
         public LocationService(
             IDbProvider dbprovider,
@@ -31,8 +32,9 @@ namespace Krios.Services.Krios
         public async Task<List<Location>> SelectTransaction(IDb db, LocationSelectReq req)
         {
             await EnsureStatePincodeColumns(db);
+            await EnsureGoogleColumns(db);
             const string query = @"
-                SELECT id, ""orgId"", ""locationId"", name, code, city, state, pincode, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", name, code, city, state, pincode, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googlePlaceId"", ""googleReviewLink"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
                 FROM locations
             ";
 
@@ -73,12 +75,14 @@ namespace Krios.Services.Krios
         public async Task InsertTransaction(IDb db, Location entity)
         {
             await EnsureStatePincodeColumns(db);
+            await EnsureGoogleColumns(db);
+            SyncPlaceIds(entity);
             const string query = @"
                 INSERT INTO locations (
-                    ""orgId"", ""locationId"", name, code, city, state, pincode, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", name, code, city, state, pincode, address, phone, email, timezone, status, lat, lng, ""placeId"", ""googlePlaceId"", ""googleReviewLink"", ""googleRating"", ""googleReviewCount"", ""googleSyncedAt"", ""googleMapsUrl"", ""googleSyncSource"", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @name, @code, @city, @state, @pincode, @address, @phone, @email, @timezone, @status, @lat, @lng, @placeId, @googleRating, @googleReviewCount, @googleSyncedAt, @googleMapsUrl, @googleSyncSource, @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @name, @code, @city, @state, @pincode, @address, @phone, @email, @timezone, @status, @lat, @lng, @placeId, @googlePlaceId, @googleReviewLink, @googleRating, @googleReviewCount, @googleSyncedAt, @googleMapsUrl, @googleSyncSource, @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -121,6 +125,8 @@ namespace Krios.Services.Krios
         public async Task<bool> UpdateTransaction(IDb db, Location entity)
         {
             await EnsureStatePincodeColumns(db);
+            await EnsureGoogleColumns(db);
+            SyncPlaceIds(entity);
             const string query = @"
                 UPDATE locations SET
                     ""orgId"" = @orgId,
@@ -138,6 +144,8 @@ namespace Krios.Services.Krios
                     lat = @lat,
                     lng = @lng,
                     ""placeId"" = @placeId,
+                    ""googlePlaceId"" = @googlePlaceId,
+                    ""googleReviewLink"" = @googleReviewLink,
                     ""googleRating"" = @googleRating,
                     ""googleReviewCount"" = @googleReviewCount,
                     ""googleSyncedAt"" = @googleSyncedAt,
@@ -202,7 +210,9 @@ namespace Krios.Services.Krios
                 status = reader["status"]?.ToString() ?? "",
                 lat = ReadDecimal(reader, "lat"),
                 lng = ReadDecimal(reader, "lng"),
-                placeId = reader["placeId"]?.ToString() ?? "",
+                placeId = FirstPlaceId(reader["placeId"]?.ToString(), ReadString(reader, "googlePlaceId")),
+                googlePlaceId = FirstPlaceId(ReadString(reader, "googlePlaceId"), reader["placeId"]?.ToString()),
+                googleReviewLink = ReadString(reader, "googleReviewLink"),
                 googleRating = ReadLong(reader, "googleRating"),
                 googleReviewCount = ReadLong(reader, "googleReviewCount"),
                 googleSyncedAt = reader["googleSyncedAt"]?.ToString() ?? "",
@@ -234,6 +244,8 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "lat", DbTypes.Types.Decimal).Value = entity.lat;
             db.AddParameter(cmd, "lng", DbTypes.Types.Decimal).Value = entity.lng;
             db.AddParameter(cmd, "placeId", DbTypes.Types.String).Value = entity.placeId ?? "";
+            db.AddParameter(cmd, "googlePlaceId", DbTypes.Types.String).Value = entity.googlePlaceId ?? "";
+            db.AddParameter(cmd, "googleReviewLink", DbTypes.Types.String).Value = entity.googleReviewLink ?? "";
             db.AddParameter(cmd, "googleRating", DbTypes.Types.Long).Value = entity.googleRating;
             db.AddParameter(cmd, "googleReviewCount", DbTypes.Types.Long).Value = entity.googleReviewCount;
             db.AddParameter(cmd, "googleSyncedAt", DbTypes.Types.String).Value = entity.googleSyncedAt ?? "";
@@ -253,6 +265,37 @@ namespace Krios.Services.Krios
             var pinCmd = db.GetCommand(@"ALTER TABLE locations ADD COLUMN IF NOT EXISTS pincode TEXT;");
             await db.ExecuteNonQuery(pinCmd);
             statePincodeReady = true;
+        }
+
+        public static async Task EnsureGoogleColumns(IDb db)
+        {
+            if (googleColumnsReady) return;
+            try
+            {
+                await db.ExecuteNonQuery(db.GetCommand(@"ALTER TABLE locations ADD COLUMN IF NOT EXISTS ""googlePlaceId"" TEXT;"));
+                await db.ExecuteNonQuery(db.GetCommand(@"ALTER TABLE locations ADD COLUMN IF NOT EXISTS ""googleReviewLink"" TEXT;"));
+                googleColumnsReady = true;
+            }
+            catch
+            {
+                // Column may already exist; Map uses a safe reader.
+            }
+        }
+
+        private static string FirstPlaceId(string? primary, string? fallback)
+        {
+            var first = (primary ?? "").Trim();
+            return first.Length > 0 ? first : (fallback ?? "").Trim();
+        }
+
+        private static void SyncPlaceIds(Location entity)
+        {
+            var google = (entity.googlePlaceId ?? "").Trim();
+            var place = (entity.placeId ?? "").Trim();
+            if (google.Length == 0) google = place;
+            if (place.Length == 0) place = google;
+            entity.googlePlaceId = google;
+            entity.placeId = place;
         }
 
         private static string ReadString(DbDataReader reader, string column)

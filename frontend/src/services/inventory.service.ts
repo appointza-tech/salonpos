@@ -7,10 +7,15 @@ import type {
   InventoryRemainingRes,
   InventoryRes,
 } from "@/model/inventory";
+import type { ApplyToOutletsRes } from "@/lib/outlet-apply";
 
 export class InventoryService extends KriosBaseService<InventoryRes> {
   constructor() {
     super("Inventory");
+  }
+
+  async applyToOutlets(req: { orgId: number; itemIds: number[]; targetLocationIds: number[] }): Promise<ApplyToOutletsRes> {
+    return this.postAction<typeof req, ApplyToOutletsRes>("ApplyToOutlets", req);
   }
 
   async remaining(req: InventoryRemainingReq): Promise<InventoryRemainingRes> {

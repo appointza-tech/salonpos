@@ -184,6 +184,10 @@ export function Page() {
   const { rows: locationRows, update: updateLocation } = useCollection("locations", {
     refetchOnMount: false,
   });
+  const { rows: franchiseRows, update: updateFranchise } = useCollection("franchises", {
+    refetchOnMount: false,
+  });
+  const [googleMinRating, setGoogleMinRating] = useState("4");
   const {
     rows: assetRows,
     create: createAsset,
@@ -207,6 +211,9 @@ export function Page() {
   const orgAssets = assetRows.filter((a) => String(a["orgId"]) === String(orgId));
 
   useEffect(() => setForm(settings), [settings]);
+  useEffect(() => {
+    setGoogleMinRating(String(orgRow?.["googleReviewMinRating"] ?? 4));
+  }, [orgRow]);
   useEffect(() => setLoyaltyForm(loyalty), [loyalty]);
   useEffect(() => setRewardForm(rewardConfig), [rewardConfig]);
   useEffect(() => setBookingForm(rules), [rules]);
@@ -1259,8 +1266,22 @@ export function Page() {
               >
                 Place ID finder
               </a>
-              . Live pull needs a Google Maps API key in your server environment.
+              . Live pull uses the server Places API key (`GooglePlaces:ApiKey`). Guests who rate at
+              or above the threshold see a Review us on Google button.
             </p>
+            <div className="mt-4 max-w-xs">
+              <Label htmlFor="googleReviewMinRating" className="mb-1.5">
+                Ask for a Google review at this rating or higher
+              </Label>
+              <Input
+                id="googleReviewMinRating"
+                type="number"
+                min={1}
+                max={5}
+                value={googleMinRating}
+                onChange={(e) => setGoogleMinRating(e.target.value)}
+              />
+            </div>
             <Separator className="my-4" />
             <div className="space-y-4">
               {locationRows.map((loc) => (
@@ -1283,9 +1304,27 @@ export function Page() {
               className="mt-5"
               onClick={() => {
                 for (const loc of locationRows) {
+                  const placeId = placeIds[String(loc.id)] ?? "";
                   updateLocation(String(loc.id), {
                     ...loc,
-                    placeId: placeIds[String(loc.id)] ?? "",
+                    placeId,
+                    googlePlaceId: placeId,
+                  });
+                  const franchise = franchiseRows.find(
+                    (f) => String(f["locationId"] ?? "") === String(loc["locationId"] ?? loc.id),
+                  );
+                  if (franchise) {
+                    updateFranchise(String(franchise.id), {
+                      ...franchise,
+                      googlePlaceId: placeId,
+                    });
+                  }
+                }
+                if (orgRow) {
+                  const min = Math.min(5, Math.max(1, Number(googleMinRating) || 4));
+                  void updateRow("organizations", String(orgRow.id), {
+                    ...orgRow,
+                    googleReviewMinRating: min,
                   });
                 }
                 toast.success("Google Place IDs saved");

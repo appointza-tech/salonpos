@@ -29,6 +29,8 @@ const feedbackModule: ModuleDef = {
       badge: true,
     },
     { name: "comment", label: "Comment", type: "textarea", table: true },
+    { name: "googleReviewPrompted", label: "Google prompt shown", table: true },
+    { name: "googleReviewClicked", label: "Google review clicked", table: true },
   ],
 };
 
@@ -52,6 +54,10 @@ export function Page() {
             canCreate={!isStylist}
             canDelete={!isStylist}
             canEdit={!isStylist}
+            displayValue={(field, row) => {
+              if (field.name !== "googleReviewPrompted" && field.name !== "googleReviewClicked") return undefined;
+              return Number(row[field.name] ?? 0) > 0 ? "Yes" : "No";
+            }}
             validate={(row) =>
               String(row["customer"] ?? "").trim() && Number(row["rating"] ?? 0) > 0
                 ? null

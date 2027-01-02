@@ -15,6 +15,7 @@ namespace Krios.Services.Krios
         private static bool statePincodeReady;
         private static bool gstRateColumnReady;
         private static bool pricesIncludeGstColumnReady;
+        private static bool googleColumnsReady;
         private static readonly HashSet<long> linkedOrgs = new();
 
         public FranchiseService(
@@ -42,6 +43,7 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await EnsureGoogleColumns(db);
             await InvoiceNumbering.EnsureSchema(db);
             if (req.orgId > 0)
                 await EnsureOutletLocations(db, req.orgId);
@@ -82,6 +84,7 @@ namespace Krios.Services.Krios
                     result.Add(Map(reader));
             }
 
+            await HydrateGoogleFromLocations(db, result);
             return result;
         }
 
@@ -99,16 +102,17 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await EnsureGoogleColumns(db);
             await InvoiceNumbering.EnsureSchema(db);
             ValidateInvoicePrefix(entity);
             await CreateOutletLocation(db, entity);
             var withPrefix = InvoiceNumbering.FranchisePrefixColumnAvailable;
             var query = @"
                 INSERT INTO franchises (
-                    ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status" + (withPrefix ? @", ""invoicePrefix""" : "") + @", createdby, createdon, updatedby, updatedon
+                    ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status" + (withPrefix ? @", ""invoicePrefix""" : "") + @", ""googlePlaceId"", ""googleReviewLink"", createdby, createdon, updatedby, updatedon
                 )
                 VALUES (
-                    @orgId, @locationId, @name, @type, @address, @city, @state, @pincode, @owner, @phone, @gstin, @gstRate, @pricesIncludeGst, @royalty, @goLive, @status" + (withPrefix ? ", @invoicePrefix" : "") + @", @createdby, @createdon, @updatedby, @updatedon
+                    @orgId, @locationId, @name, @type, @address, @city, @state, @pincode, @owner, @phone, @gstin, @gstRate, @pricesIncludeGst, @royalty, @goLive, @status" + (withPrefix ? ", @invoicePrefix" : "") + @", @googlePlaceId, @googleReviewLink, @createdby, @createdon, @updatedby, @updatedon
                 )
                 RETURNING id;
             ";
@@ -144,6 +148,7 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await EnsureGoogleColumns(db);
             await InvoiceNumbering.EnsureSchema(db);
             ValidateInvoicePrefix(entity);
             await SyncOutletLocation(db, entity);
@@ -167,7 +172,9 @@ namespace Krios.Services.Krios
                     ""goLive"" = @goLive,
                     status = @status,
 " + (withPrefix ? @"                    ""invoicePrefix"" = @invoicePrefix,
-" : "") + @"                    createdby = @createdby,
+" : "") + @"                    ""googlePlaceId"" = @googlePlaceId,
+                    ""googleReviewLink"" = @googleReviewLink,
+                    createdby = @createdby,
                     createdon = @createdon,
                     updatedby = @updatedby,
                     updatedon = @updatedon
@@ -231,6 +238,8 @@ namespace Krios.Services.Krios
                 goLive = ReadDate(reader, "goLive"),
                 status = reader["status"]?.ToString() ?? "",
                 invoicePrefix = ReadString(reader, "invoicePrefix"),
+                googlePlaceId = ReadString(reader, "googlePlaceId"),
+                googleReviewLink = ReadString(reader, "googleReviewLink"),
                 createdby = reader["createdby"]?.ToString() ?? "",
                 createdon = ReadDate(reader, "createdon"),
                 updatedby = reader["updatedby"]?.ToString() ?? "",
@@ -259,6 +268,8 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "goLive", DbTypes.Types.Date).Value = entity.goLive ?? SalonClock.Today();
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
             db.AddParameter(cmd, "invoicePrefix", DbTypes.Types.String).Value = entity.invoicePrefix ?? "";
+            db.AddParameter(cmd, "googlePlaceId", DbTypes.Types.String).Value = entity.googlePlaceId ?? "";
+            db.AddParameter(cmd, "googleReviewLink", DbTypes.Types.String).Value = entity.googleReviewLink ?? "";
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;
             db.AddParameter(cmd, "updatedby", DbTypes.Types.String).Value = entity.updatedby ?? "";
@@ -306,6 +317,7 @@ namespace Krios.Services.Krios
             await EnsureStatePincodeColumns(db);
             await EnsureGstRateColumn(db);
             await EnsurePricesIncludeGstColumn(db);
+            await EnsureGoogleColumns(db);
             await InvoiceNumbering.EnsureSchema(db);
             var rows = new List<Franchise>();
             var frCmd = db.GetCommand(FranchiseSelectSql(InvoiceNumbering.FranchisePrefixColumnAvailable) + @"
@@ -360,6 +372,9 @@ namespace Krios.Services.Krios
                 email = defaults.email,
                 timezone = string.IsNullOrWhiteSpace(defaults.timezone) ? "Asia/Kolkata" : defaults.timezone,
                 status = LocationStatusFor(entity.status),
+                placeId = entity.googlePlaceId ?? "",
+                googlePlaceId = entity.googlePlaceId ?? "",
+                googleReviewLink = entity.googleReviewLink ?? "",
             };
             await locationService.InsertTransaction(db, location);
             entity.locationId = location.locationId > 0 ? location.locationId : location.id;
@@ -379,6 +394,7 @@ namespace Krios.Services.Krios
         {
             if (entity.locationId <= 0) return;
             await LocationService.EnsureStatePincodeColumns(db);
+            await LocationService.EnsureGoogleColumns(db);
             var cmd = db.GetCommand(@"
                 UPDATE locations SET
                     name = @name,
@@ -388,6 +404,9 @@ namespace Krios.Services.Krios
                     address = @address,
                     phone = @phone,
                     status = @status,
+                    ""placeId"" = @placeId,
+                    ""googlePlaceId"" = @googlePlaceId,
+                    ""googleReviewLink"" = @googleReviewLink,
                     updatedon = @updatedon
                 WHERE (id = @locationId OR ""locationId"" = @locationId) AND ""orgId"" = @orgId
             ");
@@ -398,6 +417,9 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "address", DbTypes.Types.String).Value = entity.address ?? "";
             db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = entity.phone ?? "";
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = LocationStatusFor(entity.status);
+            db.AddParameter(cmd, "placeId", DbTypes.Types.String).Value = entity.googlePlaceId ?? "";
+            db.AddParameter(cmd, "googlePlaceId", DbTypes.Types.String).Value = entity.googlePlaceId ?? "";
+            db.AddParameter(cmd, "googleReviewLink", DbTypes.Types.String).Value = entity.googleReviewLink ?? "";
             db.AddParameter(cmd, "updatedon", DbTypes.Types.Date).Value = DateTime.UtcNow.Date;
             db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = entity.locationId;
             db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = entity.orgId;
@@ -532,6 +554,57 @@ namespace Krios.Services.Krios
             }
         }
 
+        private async Task HydrateGoogleFromLocations(IDb db, List<Franchise> rows)
+        {
+            if (rows.Count == 0) return;
+            await LocationService.EnsureGoogleColumns(db);
+            foreach (var row in rows)
+            {
+                if (row.locationId <= 0) continue;
+                if (!string.IsNullOrWhiteSpace(row.googlePlaceId) && !string.IsNullOrWhiteSpace(row.googleReviewLink))
+                    continue;
+                var cmd = db.GetCommand(@"
+                    SELECT ""placeId"", ""googlePlaceId"", ""googleReviewLink""
+                    FROM locations
+                    WHERE (id = @locationId OR ""locationId"" = @locationId) AND ""orgId"" = @orgId
+                    LIMIT 1");
+                db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = row.locationId;
+                db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = row.orgId;
+                try
+                {
+                    using var reader = await db.Execute(cmd);
+                    if (!await reader.ReadAsync()) continue;
+                    if (string.IsNullOrWhiteSpace(row.googlePlaceId))
+                    {
+                        var google = ReadString(reader, "googlePlaceId");
+                        var place = reader["placeId"]?.ToString() ?? "";
+                        row.googlePlaceId = !string.IsNullOrWhiteSpace(google) ? google : place;
+                    }
+                    if (string.IsNullOrWhiteSpace(row.googleReviewLink))
+                        row.googleReviewLink = ReadString(reader, "googleReviewLink");
+                }
+                catch
+                {
+                    // Older location rows may not have the new columns yet.
+                }
+            }
+        }
+
+        public static async Task EnsureGoogleColumns(IDb db)
+        {
+            if (googleColumnsReady) return;
+            try
+            {
+                await db.ExecuteNonQuery(db.GetCommand(@"ALTER TABLE franchises ADD COLUMN IF NOT EXISTS ""googlePlaceId"" TEXT;"));
+                await db.ExecuteNonQuery(db.GetCommand(@"ALTER TABLE franchises ADD COLUMN IF NOT EXISTS ""googleReviewLink"" TEXT;"));
+                googleColumnsReady = true;
+            }
+            catch
+            {
+                // Column may already exist; Map uses a safe reader.
+            }
+        }
+
         public static async Task EnsurePricesIncludeGstColumn(IDb db)
         {
             if (pricesIncludeGstColumnReady) return;
@@ -548,7 +621,7 @@ namespace Krios.Services.Krios
         }
 
         private static string FranchiseSelectSql(bool withPrefix) => @"
-                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, " + (withPrefix ? @"""invoicePrefix""" : @"'' AS ""invoicePrefix""") + @", createdby, createdon, updatedby, updatedon
+                SELECT id, ""orgId"", ""locationId"", name, type, address, city, state, pincode, owner, phone, gstin, ""gstRate"", ""pricesIncludeGst"", royalty, ""goLive"", status, " + (withPrefix ? @"""invoicePrefix""" : @"'' AS ""invoicePrefix""") + @", ""googlePlaceId"", ""googleReviewLink"", createdby, createdon, updatedby, updatedon
                 FROM franchises
             ";
 

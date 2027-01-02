@@ -15,6 +15,8 @@ namespace Krios.Models.Krios
         public string channel { get; set; } = "";
         public string status { get; set; } = "";
         public string comment { get; set; } = "";
+        public long googleReviewPrompted { get; set; }
+        public long googleReviewClicked { get; set; }
         public string createdby { get; set; } = "";
         public DateTime? createdon { get; set; }
         public string updatedby { get; set; } = "";

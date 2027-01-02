@@ -62,7 +62,15 @@ import {
 } from "@/pages/PrizeWheel/wheel-service";
 
 import { salonToday, salonStamp } from "@/pages/Book/salon-time";
-type Step = "details" | "reward" | "feedback" | "done";
+import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
+import {
+  googlePlaceIdOf,
+  googleReviewLinkOf,
+  googleReviewMinRating,
+  shouldShowGoogleReviewPrompt,
+} from "@/lib/google-review-prompt";
+import { googleReviewService } from "@/services/googleReview.service";
+type Step = "details" | "reward" | "feedback" | "googleReview" | "done";
 
 export function WalkInTerminal({
   publicMode = false,
@@ -219,6 +227,9 @@ export function WalkInTerminal({
   const [feedbackComment, setFeedbackComment] = useState("");
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [feedbackSaving, setFeedbackSaving] = useState(false);
+  const [savedFeedbackId, setSavedFeedbackId] = useState(0);
+  const [googlePromptPlaceId, setGooglePromptPlaceId] = useState("");
+  const [googlePromptLink, setGooglePromptLink] = useState("");
   const [codeCheck, setCodeCheck] = useState<WalkInCodeResult | null>(null);
   const [codeChecking, setCodeChecking] = useState(false);
   const [lookupPending, setLookupPending] = useState(false);
@@ -394,6 +405,9 @@ export function WalkInTerminal({
     setFeedbackRating(0);
     setFeedbackComment("");
     setFeedbackSent(false);
+    setSavedFeedbackId(0);
+    setGooglePromptPlaceId("");
+    setGooglePromptLink("");
     setFeedbackSaving(false);
   }
 
@@ -557,6 +571,21 @@ export function WalkInTerminal({
     setFeedbackSaving(true);
     const prizeNote = [wheelPrize, scratchPrize].filter(Boolean).join(" · ");
     const comment = [feedbackComment.trim(), prizeNote ? `Reward: ${prizeNote}` : ""].filter(Boolean).join("\n");
+    const locRow =
+      (allRows["locations"] ?? []).find((l) => String(l["locationId"] ?? l.id) === String(effLocationId)) ??
+      (allRows["franchises"] ?? []).find((l) => String(l["locationId"] ?? "") === String(effLocationId));
+    const franchiseRow = (allRows["franchises"] ?? []).find(
+      (l) => String(l["locationId"] ?? "") === String(effLocationId),
+    );
+    const placeId = googlePlaceIdOf(franchiseRow) || googlePlaceIdOf(locRow);
+    const reviewLink = googleReviewLinkOf(franchiseRow) || googleReviewLinkOf(locRow);
+    const orgSettings = (allRows["organizations"] ?? []).find((r) => String(r["orgId"]) === String(activeOrgId));
+    const prompt = shouldShowGoogleReviewPrompt({
+      rating: feedbackRating,
+      threshold: googleReviewMinRating(orgSettings?.["googleReviewMinRating"]),
+      placeId,
+      reviewLink,
+    });
     const row = {
       id: 0,
       customer: name.trim() || "Walk-in guest",
@@ -569,10 +598,13 @@ export function WalkInTerminal({
       channel: "Walk-in",
       status: "New",
       comment,
+      googleReviewPrompted: prompt ? 1 : 0,
+      googleReviewClicked: 0,
     };
     try {
+      let feedbackId = 0;
       if (publicMode && slug) {
-        await publicSalonService.submitFeedback(slug, {
+        const saved = await publicSalonService.submitFeedback(slug, {
           locationId: Number(effLocationId) || 0,
           customerId: customerId ? idNum(customerId) : 0,
           customer: row.customer,
@@ -582,12 +614,22 @@ export function WalkInTerminal({
           nps: Number(row.nps),
           channel: row.channel,
           comment: row.comment,
+          googleReviewPrompted: prompt ? 1 : 0,
         });
+        feedbackId = Number(saved.feedback?.["id"] ?? 0);
       } else {
-        await create("feedback", row, activeOrgId);
+        const saved = await create("feedback", row, activeOrgId);
+        feedbackId = Number((saved as Row | undefined)?.id ?? 0);
       }
       setFeedbackSent(true);
-      setStep("done");
+      setSavedFeedbackId(feedbackId);
+      if (prompt) {
+        setGooglePromptPlaceId(placeId);
+        setGooglePromptLink(reviewLink);
+        setStep("googleReview");
+      } else {
+        setStep("done");
+      }
       toast.success("Thanks for your feedback");
     } catch {
       /* toast from store */
@@ -1090,6 +1132,29 @@ export function WalkInTerminal({
             </Button>
           </div>
         </div>
+      ) : null}
+
+      {step === "googleReview" ? (
+        <GoogleReviewPrompt
+          placeId={googlePromptPlaceId}
+          reviewLink={googlePromptLink}
+          onReviewClick={() => {
+            if (savedFeedbackId <= 0) return;
+            if (publicMode && slug) {
+              void publicSalonService.markGoogleReviewClick(slug, {
+                feedbackId: savedFeedbackId,
+                locationId: Number(effLocationId) || 0,
+              });
+            } else {
+              void googleReviewService.markReviewClicked({
+                orgId: Number(activeOrgId) || 0,
+                feedbackId: savedFeedbackId,
+                locationId: Number(effLocationId) || 0,
+              });
+            }
+          }}
+          onDone={() => setStep("done")}
+        />
       ) : null}
 
       {step === "done" ? (

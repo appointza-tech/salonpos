@@ -82,5 +82,13 @@ namespace Krios.Controllers.Krios
 
             return Ok(result);
         }
+
+        [HttpPost("Import")]
+        public async Task<ActionResult<ActionRes<ExpenseImportRes>>> Import(ActionReq<ExpenseImportReq> req)
+        {
+            ActionRes<ExpenseImportRes> result = new ActionRes<ExpenseImportRes>();
+            result.item = await expenseService.Import(req.item);
+            return Ok(result);
+        }
     }
 }

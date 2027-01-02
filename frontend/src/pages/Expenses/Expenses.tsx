@@ -11,8 +11,13 @@ import { CrudPage, type ModuleDef } from "@/components/CrudPage";
 import { useAuth } from "@/hooks/useAuth";
 import { skuName, useStockService } from "@/pages/Inventory/stock";
 import { canDecideExpense, needsExpenseApproval } from "@/pages/Expenses/expense-approval";
-import { useCollection, type Row } from "@/store";
+import { useCollection, useData, type Row } from "@/store";
 import { salonToday } from "@/pages/Book/salon-time";
+import { useTenant } from "@/tenant";
+import { ExpenseImportDialog } from "@/pages/Expenses/ExpenseImportDialog";
+import { locksToAssignedOutlet } from "@/outlet-scope";
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
 
 const title = "Expenses";
 const description =
@@ -71,9 +76,17 @@ const expensesModule: ModuleDef = {
 export function Page() {
   const stock = useStockService();
   const { user } = useAuth();
+  const { org, location, locationId, orgId } = useTenant();
+  const { reloadCollections } = useData();
   const { rows: accounts } = useCollection("users");
   const actorId = Number(user?.id) || 0;
   const raisesForApproval = needsExpenseApproval(user?.roleName);
+  const [importOpen, setImportOpen] = useState(false);
+  const outlets = org.locations.map((l) => ({ locationId: Number(l.locationId) || 0, name: l.name }));
+  const defaultOutlet =
+    outlets.find((l) => String(l.locationId) === String(locationId === "all" ? location?.locationId : locationId)) ??
+    outlets[0] ??
+    null;
 
   function creatorOf(row: Row) {
     const creatorId = Number(row["createdby"]) || 0;
@@ -110,8 +123,24 @@ export function Page() {
 
   return (
     <div className="space-y-6">
+      <ExpenseImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        orgId={Number(orgId) || 0}
+        outlets={outlets}
+        defaultOutlet={defaultOutlet}
+        lockOutlet={locksToAssignedOutlet(user)}
+        onImported={async () => {
+          await reloadCollections(["expenses"]);
+        }}
+      />
       <CrudPage
         module={expensesModule}
+        extraToolbar={() => (
+          <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+            Import Excel
+          </Button>
+        )}
         inlineEditable={expensesModule.fields
           .filter((field) => field.table && field.name !== "status" && field.name !== "approver")
           .map((field) => field.name)}

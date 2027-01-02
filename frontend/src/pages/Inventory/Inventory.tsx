@@ -20,6 +20,8 @@ import { useListView } from "@/list-view";
 import { signedQty, skuName, useStockService } from "@/pages/Inventory/stock";
 import { ImportOutletDialog } from "@/components/ImportOutletDialog";
 import { InventoryImportDialog } from "@/pages/Inventory/InventoryImportDialog";
+import { canSwitchOutlets } from "@/outlet-scope";
+import { inventoryService } from "@/services/inventory.service";
 
 const title = "Inventory";
 const description =
@@ -123,11 +125,13 @@ function StockAdjustPanel({ editing }: { editing: Row }) {
 export function Page() {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("catalogue");
   const stock = useStockService({ prefetchRemaining: true });
-  const { allRows, create, reloadCollections } = useData();
+  const { allRows, reloadCollections } = useData();
   const { org, location, locationId, orgId } = useTenant();
   const { user } = useAuth();
   const [importOpen, setImportOpen] = useState(false);
+  const [applyIds, setApplyIds] = useState<string[]>([]);
   const [excelImportOpen, setExcelImportOpen] = useState(false);
+  const canApplyAcross = canSwitchOutlets(user);
   const lockOutlet =
     (user?.role === "STYLIST" || user?.role === "STAFF") &&
     Boolean(user.locationId || location?.locationId);
@@ -181,25 +185,27 @@ export function Page() {
       </div>
       <ImportOutletDialog
         open={importOpen}
-        onOpenChange={setImportOpen}
-        title="Import products from another outlet"
+        onOpenChange={(open) => {
+          setImportOpen(open);
+          if (!open) setApplyIds([]);
+        }}
+        title={applyIds.length ? "Apply products to other outlets" : "Apply products across outlets"}
         noun="products"
         outlets={org.locations.map((l) => ({ locationId: String(l.locationId), name: l.name }))}
         targetLocationId={targetLocationId}
         targetOutletName={targetOutletName}
         rows={(allRows["inventory"] ?? []).filter((s) => String(s["orgId"]) === String(orgId))}
-        onImport={async (picked, target) => {
-          const destId = target?.locationId || targetLocationId;
-          const destName = target?.name || targetOutletName;
-          for (const row of picked) {
-            await create("inventory", {
-              ...row,
-              id: 0,
-              locationId: Number(destId) || 0,
-              outlet: destName,
-              stock: 0,
-            });
-          }
+        presetItemIds={applyIds.length ? applyIds : undefined}
+        sourceLocked={applyIds.length > 0}
+        onApply={async (itemIds, targetLocationIds) => {
+          const result = await inventoryService.applyToOutlets({
+            orgId: Number(orgId) || 0,
+            itemIds,
+            targetLocationIds,
+          });
+          await reloadCollections(["inventory", "stockMovements"]);
+          await stock.refreshRemaining();
+          return result;
         }}
       />
       <InventoryImportDialog
@@ -243,9 +249,11 @@ export function Page() {
               >
                 Import Excel
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-                Import from another outlet
-              </Button>
+              {canApplyAcross ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                  Apply across outlets
+                </Button>
+              ) : null}
             </div>
           )}
           inlineEditable={inlineFields}
@@ -256,6 +264,23 @@ export function Page() {
             return undefined;
           }}
           extraFields={({ editing }) => <StockAdjustPanel editing={editing} />}
+          rowActions={
+            canApplyAcross
+              ? (row) => (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setApplyIds([String(row.id)]);
+                      setImportOpen(true);
+                    }}
+                  >
+                    Apply to other outlets
+                  </Button>
+                )
+              : undefined
+          }
           validate={(row) =>
             String(row["name"] ?? "").trim() ? null : "Product name is required."
           }

@@ -65,7 +65,7 @@ export function mapsApiKey() {
 }
 
 export function locationPlaceId(row: Row) {
-  return String(row["placeId"] ?? "").trim();
+  return String(row["googlePlaceId"] ?? row["placeId"] ?? "").trim();
 }
 
 export function mapsListingUrl(row: Row) {

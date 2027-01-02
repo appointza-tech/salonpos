@@ -41,6 +41,7 @@ export class OrganizationRes {
   billSettings: string = "";
   theme: string = "";
   customerSharing: string = "shared";
+  googleReviewMinRating: number = 4;
 }
 
 export class CreateOrganizationReq {
@@ -78,6 +79,7 @@ export class CreateOrganizationReq {
   billSettings: string = "";
   theme: string = "";
   customerSharing: string = "shared";
+  googleReviewMinRating: number = 4;
 }
 
 export class CreateOrganizationRes extends OrganizationRes {}
@@ -118,6 +120,7 @@ export class UpdateOrganizationReq {
   billSettings: string = "";
   theme: string = "";
   customerSharing: string = "shared";
+  googleReviewMinRating: number = 4;
 }
 
 export class UpdateOrganizationRes extends OrganizationRes {}
