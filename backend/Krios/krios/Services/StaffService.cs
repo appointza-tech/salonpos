@@ -228,7 +228,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "workingHours", DbTypes.Types.String).Value = entity.workingHours ?? "";
             db.AddParameter(cmd, "phone", DbTypes.Types.String).Value = (entity.phone ?? "").Trim();
             db.AddParameter(cmd, "email", DbTypes.Types.String).Value = CredentialUtil.NormalizeEmail(entity.email);
-            db.AddParameter(cmd, "joinDate", DbTypes.Types.Date).Value = entity.joinDate ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "joinDate", DbTypes.Types.Date).Value = entity.joinDate ?? SalonClock.Today();
             db.AddParameter(cmd, "baseSalary", DbTypes.Types.Long).Value = entity.baseSalary;
             db.AddParameter(cmd, "commissionRate", DbTypes.Types.Decimal).Value = entity.commissionRate;
             db.AddParameter(cmd, "target", DbTypes.Types.Long).Value = entity.target;

@@ -11,6 +11,7 @@ import { getCustomerShopVisits, type CustomerShopVisit } from "@/pages/NearbyMyS
 import { ensureCustomerReferralCode } from "@/pages/Loyalty/referral-service";
 import { orgPublicSlug } from "@/pages/Loyalty/referral-share-url";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export type CustomerLocationOffer = {
   id: string;
   kind: "offer" | "coupon" | "mine";
@@ -53,7 +54,7 @@ function couponAtLocation(coupon: CouponRule, locationId: EntityId) {
 }
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 function liveCouponToCard(coupon: CouponRule, fallbackDays: number): CustomerLocationOffer {

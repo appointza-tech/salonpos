@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getCustomerRewardOptions } from "@/pages/Loyalty/rewards/reward-quote";
+import { salonToday } from "@/pages/Book/salon-time";
 import type { Db } from "@/store";
 
 describe("getCustomerRewardOptions", () => {
@@ -13,7 +14,7 @@ describe("getCustomerRewardOptions", () => {
           label: "Referral · Percentage discount 10",
           rewardType: "Percentage discount",
           orgId: 4,
-          createdAt: "2026-12-01",
+          createdAt: salonToday(),
         },
         {
           id: 102,
@@ -22,7 +23,7 @@ describe("getCustomerRewardOptions", () => {
           label: "Referral · Percentage discount 10",
           rewardType: "Percentage discount",
           orgId: 4,
-          createdAt: "2026-12-02",
+          createdAt: salonToday(),
         },
       ],
       scratchPlays: [],

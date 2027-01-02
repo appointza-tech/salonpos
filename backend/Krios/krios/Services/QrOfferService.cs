@@ -200,8 +200,8 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "description", DbTypes.Types.String).Value = entity.description ?? "";
             db.AddParameter(cmd, "offerType", DbTypes.Types.String).Value = entity.offerType ?? "";
             db.AddParameter(cmd, "eligibleSegment", DbTypes.Types.String).Value = entity.eligibleSegment ?? "";
-            db.AddParameter(cmd, "validityStart", DbTypes.Types.Date).Value = entity.validityStart ?? DateTime.UtcNow.Date;
-            db.AddParameter(cmd, "validityEnd", DbTypes.Types.Date).Value = entity.validityEnd ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "validityStart", DbTypes.Types.Date).Value = entity.validityStart ?? SalonClock.Today();
+            db.AddParameter(cmd, "validityEnd", DbTypes.Types.Date).Value = entity.validityEnd ?? SalonClock.Today();
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
             db.AddParameter(cmd, "buyQty", DbTypes.Types.Decimal).Value = entity.buyQty;
             db.AddParameter(cmd, "freeQty", DbTypes.Types.Decimal).Value = entity.freeQty;

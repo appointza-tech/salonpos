@@ -1,6 +1,7 @@
 import type { EntityId } from "@/ids";
 import type { Row } from "@/store";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const GROWTH_CLAIM_ALLOTMENT = 500;
 const STORAGE_KEY = "krios-growth-claim-pool";
 
@@ -71,7 +72,7 @@ export function writeGrowthClaimPool(orgId: EntityId, pool: GrowthClaimPool) {
 }
 
 export function claimGrowthAllotment(pool: GrowthClaimPool): GrowthClaimPool {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   return {
     remaining: pool.remaining + GROWTH_CLAIM_ALLOTMENT,
     claimedTotal: pool.claimedTotal + GROWTH_CLAIM_ALLOTMENT,

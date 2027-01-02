@@ -20,7 +20,7 @@ namespace Krios.Services.Krios
 
         public async Task<ReportSummaryRes> GetSummary(ReportSummaryReq req)
         {
-            var start = (req.start ?? DateTime.UtcNow.Date).Date;
+            var start = (req.start ?? SalonClock.Today()).Date;
             var end = (req.end ?? start).Date;
             if (end < start)
                 (start, end) = (end, start);

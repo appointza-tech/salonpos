@@ -1,6 +1,7 @@
 import type { EntityId } from "@/ids";
 import type { Row } from "@/store";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export type GoogleReview = {
   id: string;
   author: string;
@@ -142,7 +143,7 @@ export function reviewRowsFromLive(
 ): Row[] {
   const locationId = String(location["locationId"] ?? location.id);
   const outlet = String(location["name"] ?? "");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   return reviews.map((r, i) => ({
     id: r.id || `GR-${locationId}-${i}`,
     outlet,

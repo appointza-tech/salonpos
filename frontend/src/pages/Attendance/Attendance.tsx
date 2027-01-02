@@ -17,6 +17,7 @@ import { useCollection, useData, type Row } from "@/store";
 import { useTenant } from "@/tenant";
 import { useListView } from "@/list-view";
 import { deriveAttendanceRows, monthRange, staffName, type DerivedAttendance } from "@/pages/Attendance/hr";
+import { salonMonth } from "@/pages/Book/salon-time";
 
 const title = "Attendance";
 const description = "Check-ins compared to published shifts. Approved leave fills Leave days automatically.";
@@ -32,7 +33,7 @@ export function Page() {
   const { rows: shifts } = useCollection("shifts");
   const { rows: punches } = useCollection("attendance");
   const { rows: leaves } = useCollection("leaves");
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const [period, setPeriod] = useState(() => salonMonth());
   const [editing, setEditing] = useState<DerivedAttendance | null>(null);
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");

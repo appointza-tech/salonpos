@@ -1,4 +1,5 @@
 import type { EntityId } from "@/ids";
+import { salonCalendar } from "@/pages/Book/salon-time";
 import type { Row } from "@/store";
 
 export type ReportPeriod = "day" | "week" | "month" | "quarter" | "half" | "year";
@@ -32,38 +33,38 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-function iso(d: Date) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function isoYmd(year: number, month: number, day: number) {
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+function addDaysIso(iso: string, days: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const utc = new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, (d ?? 1) + days));
+  return isoYmd(utc.getUTCFullYear(), utc.getUTCMonth() + 1, utc.getUTCDate());
 }
 
 export function periodRange(period: ReportPeriod, anchor = new Date()): PeriodRange {
-  const end = new Date(anchor);
-  const start = new Date(anchor);
+  const cal = salonCalendar(anchor);
+  const end = cal.iso;
   if (period === "day") {
-    return { start: iso(start), end: iso(end), label: "Today" };
+    return { start: end, end, label: "Today" };
   }
   if (period === "week") {
-    const day = start.getDay();
-    const diff = day === 0 ? -6 : 1 - day;
-    start.setDate(start.getDate() + diff);
-    return { start: iso(start), end: iso(end), label: "This week" };
+    const diff = cal.weekday === 0 ? -6 : 1 - cal.weekday;
+    return { start: addDaysIso(end, diff), end, label: "This week" };
   }
   if (period === "month") {
-    start.setDate(1);
-    return { start: iso(start), end: iso(end), label: "This month" };
+    return { start: isoYmd(cal.year, cal.month, 1), end, label: "This month" };
   }
   if (period === "quarter") {
-    const q = Math.floor(start.getMonth() / 3);
-    start.setMonth(q * 3, 1);
-    return { start: iso(start), end: iso(end), label: "This quarter" };
+    const qStart = Math.floor((cal.month - 1) / 3) * 3 + 1;
+    return { start: isoYmd(cal.year, qStart, 1), end, label: "This quarter" };
   }
   if (period === "half") {
-    const h = start.getMonth() < 6 ? 0 : 6;
-    start.setMonth(h, 1);
-    return { start: iso(start), end: iso(end), label: "Half year" };
+    const hStart = cal.month <= 6 ? 1 : 7;
+    return { start: isoYmd(cal.year, hStart, 1), end, label: "Half year" };
   }
-  start.setMonth(0, 1);
-  return { start: iso(start), end: iso(end), label: "This year" };
+  return { start: isoYmd(cal.year, 1, 1), end, label: "This year" };
 }
 
 export function inPeriod(dateStr: string, range: PeriodRange) {
@@ -81,18 +82,16 @@ export function paidInvoices(invoices: Row[], range: PeriodRange, orgId?: Entity
   });
 }
 
+/** Stored bill discounts only. GST inside a GST-included total is never a discount. */
 export function invoiceDiscountTotal(inv: Row): number {
-  const explicit =
+  return (
     Number(inv["discount"] ?? 0) +
     Number(inv["membershipDiscount"] ?? 0) +
     Number(inv["rewardDiscount"] ?? 0) +
     Number(inv["couponDiscount"] ?? 0) +
-    Number(inv["pointsValue"] ?? 0);
-  if (explicit > 0) return explicit;
-  const subtotal = Number(inv["subtotal"] ?? 0);
-  const tax = Number(inv["tax"] ?? 0);
-  const total = Number(inv["total"] ?? 0);
-  return Math.max(0, Math.round(subtotal + tax - total));
+    Number(inv["pointsValue"] ?? 0) +
+    Number(inv["prizeDiscount"] ?? 0)
+  );
 }
 
 export function invoiceNetRevenueExGst(inv: Row): number {

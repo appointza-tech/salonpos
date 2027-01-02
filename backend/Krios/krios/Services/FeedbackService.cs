@@ -192,7 +192,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "invoice", DbTypes.Types.String).Value = entity.invoice ?? "";
             db.AddParameter(cmd, "staff", DbTypes.Types.String).Value = entity.staff ?? "";
             db.AddParameter(cmd, "outlet", DbTypes.Types.String).Value = entity.outlet ?? "";
-            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? SalonClock.Today();
             db.AddParameter(cmd, "rating", DbTypes.Types.Long).Value = entity.rating;
             db.AddParameter(cmd, "nps", DbTypes.Types.Long).Value = entity.nps;
             db.AddParameter(cmd, "channel", DbTypes.Types.String).Value = entity.channel ?? "";

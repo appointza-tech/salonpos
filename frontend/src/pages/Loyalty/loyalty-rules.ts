@@ -1,5 +1,6 @@
 import type { EntityId } from "@/ids";
 import type { Row } from "@/store";
+import { addCalendarMonthsIso } from "@/pages/Book/salon-time";
 
 export type LoyaltyRule = {
   programId: string;
@@ -89,7 +90,5 @@ export function pointsToRupees(points: number, rule: LoyaltyRule) {
 }
 
 export function addExpiry(isoDate: string, months: number) {
-  const d = new Date(`${isoDate}T12:00:00`);
-  d.setMonth(d.getMonth() + Math.max(0, months));
-  return d.toISOString().slice(0, 10);
+  return addCalendarMonthsIso(isoDate, Math.max(0, months));
 }

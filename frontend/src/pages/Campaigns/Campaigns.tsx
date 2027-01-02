@@ -13,6 +13,7 @@ import { useCollection, type Row } from "@/store";
 import { useTenant } from "@/tenant";
 import { fillTemplate, useWhatsAppSender, WHATSAPP_TEMPLATES } from "@/pages/Campaigns/whatsapp";
 
+import { salonCalendar, salonToday } from "@/pages/Book/salon-time";
 const title = "Marketing Campaigns";
 const description = "Build WhatsApp templates, target customer segments and track message delivery.";
 
@@ -75,7 +76,7 @@ export function Page() {
   );
 
   const audience = useMemo(() => {
-    const month = new Date().getMonth();
+    const month = salonCalendar().month - 1;
     const daysAgo = (d: string) => (Date.now() - new Date(d).getTime()) / 86400000;
     return customers.filter((c) => {
       switch (segment) {
@@ -86,7 +87,7 @@ export function Page() {
         case "Members only":
           return memberIds.has(String(c.id));
         case "Birthday this month":
-          return c["birthday"] ? new Date(String(c["birthday"])).getMonth() === month : false;
+          return c["birthday"] ? Number(String(c["birthday"]).slice(5, 7)) - 1 === month : false;
         default:
           return true;
       }
@@ -129,7 +130,7 @@ export function Page() {
       opened: 0,
       converted: 0,
       budget: 0,
-      schedule: new Date().toISOString().slice(0, 10),
+      schedule: salonToday(),
       status: isConfigured ? "Running" : "Draft",
     });
     setSelected([]);
@@ -335,7 +336,7 @@ export function Page() {
                   category: newTemplate.category,
                   body: newTemplate.body,
                   status: "Approved",
-                  createdAt: new Date().toISOString().slice(0, 10),
+                  createdAt: salonToday(),
                 });
                 setNewTemplate({ name: "", category: "Marketing", body: "" });
                 toast.success("Template saved");

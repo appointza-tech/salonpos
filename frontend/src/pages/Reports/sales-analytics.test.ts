@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   allocateByLineValue,
   expensesByCategory,
+  invoiceDiscountTotal,
   invoiceNetRevenueExGst,
   paidInvoices,
   parseInvoiceItems,
+  periodRange,
   revenueByServices,
   scopedCommissions,
   scopedExpenses,
   summarizeProfit,
+  summarizeSales,
 } from "@/pages/Reports/sales-analytics";
 import type { Row } from "@/store";
 
@@ -91,5 +94,63 @@ describe("profit formula", () => {
       { name: "Utilities", amount: 80, count: 1 },
       { name: "Rent", amount: 50, count: 1 },
     ]);
+  });
+});
+
+describe("invoiceDiscountTotal", () => {
+  it("does not treat GST inside a GST-included bill as a discount", () => {
+    const inv = {
+      id: 55,
+      subtotal: 105,
+      tax: 5,
+      total: 105,
+      discount: 0,
+      membershipDiscount: 0,
+      couponDiscount: 0,
+      rewardDiscount: 0,
+      pointsValue: 0,
+    } as Row;
+    expect(invoiceDiscountTotal(inv)).toBe(0);
+    expect(summarizeSales([inv]).discounts).toBe(0);
+  });
+
+  it("does not invent a discount on a GST-excluded bill with no stored discount", () => {
+    const inv = { id: 1, subtotal: 100, tax: 5, total: 105 } as Row;
+    expect(invoiceDiscountTotal(inv)).toBe(0);
+  });
+
+  it("sums stored discounts on a GST-included bill", () => {
+    const inv = {
+      id: 2,
+      subtotal: 200,
+      tax: 9,
+      total: 180,
+      discount: 10,
+      membershipDiscount: 5,
+      couponDiscount: 3,
+      rewardDiscount: 2,
+      pointsValue: 0,
+    } as Row;
+    expect(invoiceDiscountTotal(inv)).toBe(20);
+  });
+
+  it("sums stored discounts on a GST-excluded bill", () => {
+    const inv = {
+      id: 3,
+      subtotal: 200,
+      tax: 9,
+      total: 189,
+      discount: 20,
+      couponDiscount: 0,
+    } as Row;
+    expect(invoiceDiscountTotal(inv)).toBe(20);
+  });
+});
+
+describe("periodRange salon calendar", () => {
+  it("uses the IST date at 00:30 IST (19:00 UTC the previous day)", () => {
+    const at = new Date("2027-01-01T19:00:00.000Z");
+    expect(periodRange("day", at)).toEqual({ start: "2027-01-02", end: "2027-01-02", label: "Today" });
+    expect(periodRange("month", at)).toEqual({ start: "2027-01-01", end: "2027-01-02", label: "This month" });
   });
 });

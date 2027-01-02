@@ -37,6 +37,7 @@ import { BrandLockup } from "@/components/BrandLockup";
 import { ORG_LOGO_MAX_BYTES, readOrgLogoFile } from "@/pages/Settings/org-logo";
 import { cleanEmail, cleanOtp, cleanPassword, isValidEmail, stripSpaces } from "@/utils/credentials";
 
+import { salonToday } from "@/pages/Book/salon-time";
 const title = "Create an account";
 const description =
   "Sign up as a customer to book nearby salons, or register your business and complete the guided onboarding wizard.";
@@ -502,7 +503,7 @@ export function RegisterPage() {
 
       persistBookingRules(res.organizationId, { ...draft.slots, hours: draft.hours });
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = salonToday();
       for (const svc of draft.services) {
         await serviceService.save({
           id: 0,

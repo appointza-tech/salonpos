@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { useData } from "@/store";
 import { useTenant } from "@/tenant";
 
-const today = () => new Date().toISOString().slice(0, 10);
+import { salonToday } from "@/pages/Book/salon-time";
+const today = () => salonToday();
 
 export function LoyaltyOverviewPage() {
   const { org, locationId } = useTenant();

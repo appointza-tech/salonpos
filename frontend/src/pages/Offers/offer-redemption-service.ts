@@ -7,13 +7,14 @@ import type { LoyaltyStore } from "@/pages/Loyalty/loyalty-service";
 import { lineMatchesServiceSpec } from "@/pages/Memberships/membership";
 import { isRewardWithinValidity } from "@/pages/PrizeWheel/reward-distribution";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const QR_OFFER_REDEMPTIONS = "qrOfferRedemptions";
 export const QR_OFFERS = "qrOffers";
 
 export type OfferStore = LoyaltyStore;
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 export function isNewCustomer(db: Db, customerId: EntityId) {

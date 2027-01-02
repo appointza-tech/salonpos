@@ -5,6 +5,7 @@ import { customerSharingOf } from "@/pages/Customers/customer-sharing";
 import { ensureCustomerReferralCode } from "@/pages/Loyalty/referral-service";
 import { readRewardDistribution, rollCustomerTier } from "@/pages/PrizeWheel/reward-distribution";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export type CustomerStore = {
   db: Db;
   create: (collection: string, row: Row, orgOverride?: string | number) => Promise<Row | void> | void;
@@ -82,7 +83,7 @@ export async function upsertCustomerByPhone(store: CustomerStore, input: UpsertC
 export function incrementTotalVisits(store: CustomerStore, customerId: EntityId, lastVisit?: string) {
   const customer = getCustomerById(store.db, customerId);
   if (!customer) return null;
-  const today = lastVisit ?? new Date().toISOString().slice(0, 10);
+  const today = lastVisit ?? salonToday();
   const visits = Number(customer["totalVisits"] ?? customer["visits"] ?? 0) + 1;
   const next: Row = {
     ...customer,

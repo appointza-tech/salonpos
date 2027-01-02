@@ -4,6 +4,7 @@ import type { BusinessStore } from "@/pages/Pos/business/types";
 import { emitBusinessEvent } from "@/pages/Pos/business/event-bus";
 import { missingMessage, missingProducts, recipeDemand, type MissingProduct } from "@/pages/Services/service-recipe";
 
+import { salonToday, salonStamp } from "@/pages/Book/salon-time";
 export const STOCK_MOVEMENTS = "stockMovements";
 export const PRODUCTS = "inventory";
 export const SERVICE_PRODUCTS = "serviceProducts";
@@ -73,7 +74,7 @@ export function isSkuExpired(sku: Row | undefined, at = new Date()) {
   if (!sku) return false;
   const expiry = String(sku["expiry"] ?? "").trim();
   if (!expiry) return false;
-  const day = at.toISOString().slice(0, 10);
+  const day = salonToday(at);
   return expiry < day;
 }
 
@@ -247,7 +248,7 @@ export function postStockMovement(
     };
   }
 
-  const date = input.date || new Date().toISOString().slice(0, 10);
+  const date = input.date || salonToday();
   const row: Row = {
     id: movementId(input.type.slice(0, 3).toLowerCase()),
     orgId: ctx.orgId,
@@ -334,7 +335,7 @@ export function postOpeningBalance(
     skuId,
     quantity,
     reason: "Opening balance",
-    date: String(sku["createdon"] ?? new Date().toISOString().slice(0, 10)),
+    date: String(sku["createdon"] ?? salonToday()),
   });
   return posted.ok;
 }
@@ -375,7 +376,7 @@ export function recordStockAdjustment(
     type: "STOCK_ADJUSTED",
     orgId: ctx.orgId,
     locationId: loc,
-    at: new Date().toISOString().slice(0, 16).replace("T", " "),
+    at: salonStamp(),
     entityId: String(result.movement.id),
     payload: { skuId: input.skuId, quantity: signed, reason: input.reason },
   });

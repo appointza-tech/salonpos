@@ -150,7 +150,7 @@ namespace Krios.Services.Krios
                 quantity = qty,
                 outbound = outbound,
                 reason = string.IsNullOrWhiteSpace(req.reason) ? "Adjustment" : req.reason,
-                date = req.date ?? DateTime.UtcNow.Date,
+                date = req.date ?? SalonClock.Today(),
                 balanceBefore = before,
             });
 
@@ -188,7 +188,7 @@ namespace Krios.Services.Krios
             var recipes = await serviceProductService.SelectTransaction(db, new ServiceProductSelectReq { orgId = req.orgId });
             var loc = req.locationId;
             var running = new Dictionary<long, decimal>();
-            var saleDate = req.date ?? DateTime.UtcNow.Date;
+            var saleDate = req.date ?? SalonClock.Today();
 
             decimal BalanceOf(long skuId)
             {
@@ -426,7 +426,7 @@ namespace Krios.Services.Krios
             List<Service> services,
             List<ServiceProduct> recipes)
         {
-            var at = DateTime.UtcNow.Date;
+            var at = SalonClock.Today();
             var msgs = new List<string>();
 
             foreach (var sku in skus.Where(s => IsSkuExpired(s, at)))

@@ -61,6 +61,7 @@ import {
   processWheelSpinResult,
 } from "@/pages/PrizeWheel/wheel-service";
 
+import { salonToday, salonStamp } from "@/pages/Book/salon-time";
 type Step = "details" | "reward" | "feedback" | "done";
 
 export function WalkInTerminal({
@@ -346,8 +347,7 @@ export function WalkInTerminal({
     };
   }, [referredBy, phone, activeOrgId, allRows, publicMode]);
 
-  const today = new Date();
-  const localDay = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const localDay = salonToday();
   const phoneCustomerIds = useMemo(() => {
     const digits = normalizePhone(phone);
     if (digits.length < 10) return [] as string[];
@@ -463,7 +463,7 @@ export function WalkInTerminal({
           (c) =>
             String(c["customerId"]) === String(matchedCustomer.id) &&
             String(c["status"]) === "Approved" &&
-            String(c["visitAt"] ?? "").startsWith(new Date().toISOString().slice(0, 10)),
+            String(c["visitAt"] ?? "").startsWith(salonToday()),
         )
       : null;
 
@@ -508,7 +508,7 @@ export function WalkInTerminal({
       rewardEarned: "",
       verification: publicMode ? "Public walk-in" : "Walk-in desk",
       status: "Pending",
-      visitAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+      visitAt: salonStamp(),
       locationId: effLocationId,
       orgId: activeOrgId,
     };
@@ -563,7 +563,7 @@ export function WalkInTerminal({
       invoice: "",
       staff: staffLabel,
       outlet: outletName || activeOrg.name,
-      date: new Date().toISOString().slice(0, 10),
+      date: salonToday(),
       rating: feedbackRating,
       nps: Math.min(10, Math.max(0, feedbackRating * 2)),
       channel: "Walk-in",

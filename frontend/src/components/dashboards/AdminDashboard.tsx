@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { DashHeader, DashStat } from "@/components/dashboards/shared";
 import { listLowStockAlerts } from "@/pages/Pos/business/inventory-service";
 import { salonToday } from "@/pages/Book/salon-time";
+import { todaysSchedule } from "@/components/dashboards/today-schedule";
 import {
   paidInvoices,
   periodRange,
@@ -88,8 +89,11 @@ export function AdminDashboard() {
   );
   const sales = useMemo(() => summarizeSales(paid), [paid]);
   const revenue = sales.revenue;
-  const upcoming = (db["appointments"] ?? []).filter(
-    (a) => a["status"] === "Confirmed" || a["status"] === "Pending",
+  const today = salonToday();
+  const upcoming = todaysSchedule(
+    db["appointments"] ?? [],
+    today,
+    location?.locationId ?? (locationId === "all" ? "all" : locationId),
   );
   const lowStock = listLowStockAlerts(
     db,
@@ -131,7 +135,6 @@ export function AdminDashboard() {
   const checkinLoc = location?.locationId ?? tenant.locations[0]?.locationId ?? "loc-bandra";
   const checkinUrl = `${origin || "https://kriosapp.com"}/${tenant.slug}${location ? `?loc=${checkinLoc}` : ""}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=10&data=${encodeUrl(checkinUrl)}`;
-  const today = salonToday();
   const todayCheckins = (db["qrCheckins"] ?? []).filter((c) =>
     String(c["visitAt"] ?? "").startsWith(today),
   ).length;
@@ -402,14 +405,18 @@ export function AdminDashboard() {
           <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
             <h2 className="text-sm font-semibold">Today's schedule</h2>
             <ul className="mt-3 space-y-2 text-sm">
-              {upcoming.slice(0, 4).map((a) => (
-                <li key={String(a.id)} className="flex items-center justify-between gap-3">
-                  <span className="truncate">
-                    {String(a["time"])} · {String(a["customer"])}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{String(a["staff"])}</span>
-                </li>
-              ))}
+              {upcoming.length === 0 ? (
+                <li className="text-muted-foreground">No bookings for today.</li>
+              ) : (
+                upcoming.slice(0, 4).map((a) => (
+                  <li key={String(a.id)} className="flex items-center justify-between gap-3">
+                    <span className="truncate">
+                      {String(a["time"])} · {String(a["customer"])}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{String(a["staff"])}</span>
+                  </li>
+                ))
+              )}
             </ul>
             <Link
               to="/appointments"

@@ -7,6 +7,7 @@ import { permissionSummary } from "@/pages/Roles/permissions";
 import { useCollection, type Row } from "@/store";
 import { cleanEmail, cleanPassword } from "@/utils/credentials";
 import { LoginHistoryPanel } from "@/pages/Users/LoginHistoryPanel";
+import { formatSalonDateTime } from "@/pages/Book/salon-time";
 
 const DUMMY_PASSWORD = "Welcome1";
 const SUPER_ADMIN_ROLE = "SUPER_ADMIN";
@@ -127,6 +128,10 @@ export function Page() {
             const id = String(row["expenseApproverId"] ?? "0");
             if (!id || id === "0") return "Owner / Admin";
             return String(accounts.find((account) => String(account.id) === id)?.["name"] ?? id);
+          }
+          if (field.name === "lastLogin") {
+            const raw = String(row["lastLogin"] ?? "").trim();
+            return raw ? formatSalonDateTime(raw) : "—";
           }
           if (field.name !== "permissions") return undefined;
           if (isSuperAdminRole(row["role"])) return "All organisations · manage plans";

@@ -3,6 +3,7 @@ import type { Db, Row } from "@/store";
 import { addExpiry } from "@/pages/Loyalty/loyalty-rules";
 import { customersByPhoneInOrg, getCustomerById } from "@/pages/Customers/customer-lookup";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const LOYALTY_TX = "loyaltyTransactions";
 
 export type LoyaltyStore = {
@@ -113,7 +114,7 @@ export function postLoyaltyTransaction(
   const delta = applyBalanceChange(before, input.type, pts);
   if (!delta.ok) return { ok: false, balanceAfter: delta.after, error: delta.error };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   const suffix =
     input.type === "Redeem" ? "r" : input.type === "Reverse" ? "v" : input.type === "Expire" ? "x" : "e";
   const tx: Row = {

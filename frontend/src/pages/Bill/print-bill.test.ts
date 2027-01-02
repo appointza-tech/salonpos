@@ -4,6 +4,7 @@ import {
   buildReceiptHtml,
   checkoutDiscountLines,
   discountLinesFromInvoice,
+  invoiceLineBase,
   linesFromInvoice,
 } from "@/pages/Bill/print-bill";
 import type { Row } from "@/store";
@@ -89,5 +90,18 @@ describe("printed bill discounts", () => {
     expect(html).toContain("-50.00");
     expect(html).toContain("500.00");
     expect(html).toContain("450.00");
+  });
+
+  it("does not print GST as a discount on a GST-included bill with no stored discount", () => {
+    const row = {
+      id: 55,
+      items: "Haircut x1 @105",
+      subtotal: 105,
+      tax: 5,
+      total: 105,
+      gstRate: 5,
+    } as Row;
+    expect(discountLinesFromInvoice(row, true)).toEqual([]);
+    expect(invoiceLineBase(row, true)).toBe(105);
   });
 });

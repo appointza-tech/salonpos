@@ -32,6 +32,7 @@ import { ReferralShareCard } from "@/components/ReferralShareCard";
 import { ensureCustomerReferralCode } from "@/pages/Loyalty/referral-service";
 import { orgPublicSlug } from "@/pages/Loyalty/referral-share-url";
 
+import { salonToday, salonStamp } from "@/pages/Book/salon-time";
 export function QrCheckinPage() {
   const { locationId } = useParams({ from: "/qr/$locationId" });
   const { allRows, create, update } = useApi();
@@ -213,7 +214,7 @@ export function QrCheckinPage() {
                 (c) =>
                   String(c["customerId"]) === cid &&
                   String(c["status"]) === "Approved" &&
-                  String(c["visitAt"] ?? "").startsWith(new Date().toISOString().slice(0, 10)),
+                  String(c["visitAt"] ?? "").startsWith(salonToday()),
               );
               if (todayCheckin) {
                 setCheckinId(String(todayCheckin.id));
@@ -227,7 +228,7 @@ export function QrCheckinPage() {
                   (c) =>
                     String(c["customerId"]) === cid &&
                     String(c["status"]) === "Approved" &&
-                    String(c["visitAt"] ?? "").startsWith(new Date().toISOString().slice(0, 10)),
+                    String(c["visitAt"] ?? "").startsWith(salonToday()),
                 );
                 if (existingToday) {
                   setCheckinId(String(existingToday.id));
@@ -247,7 +248,7 @@ export function QrCheckinPage() {
                 rewardEarned: "",
                 verification: "OTP-WhatsApp",
                 status: "Pending",
-                visitAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+                visitAt: salonStamp(),
                 locationId,
               };
               create(QR_CHECKINS, checkinRow, orgId);

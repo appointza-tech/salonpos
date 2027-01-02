@@ -1,7 +1,8 @@
+import { salonToday } from "@/pages/Book/salon-time";
 export const DEFAULT_POS = { lat: 19.076, lng: 72.8777 };
 
 export const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => salonToday();
 
 export function formatDistance(km: number, approximate: boolean) {
   const label = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;

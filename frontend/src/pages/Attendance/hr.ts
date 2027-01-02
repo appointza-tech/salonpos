@@ -38,7 +38,10 @@ export function eachDate(from: string, to: string) {
   const start = new Date(`${from}T12:00:00`);
   const end = new Date(`${to}T12:00:00`);
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-    out.push(d.toISOString().slice(0, 10));
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    out.push(`${y}-${m}-${day}`);
   }
   return out;
 }
@@ -149,7 +152,7 @@ export function deriveAttendanceDay(input: {
   leave: Row | null;
   today?: string;
 }): DerivedAttendance {
-  const today = input.today ?? new Date().toISOString().slice(0, 10);
+  const today = input.today ?? salonToday();
   const staffId = String(input.staff.id);
   const dayShifts = input.shifts?.length ? input.shifts : input.shift ? [input.shift] : [];
   const window = shiftWindow(dayShifts);

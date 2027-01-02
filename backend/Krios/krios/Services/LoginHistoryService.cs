@@ -77,13 +77,23 @@ namespace Krios.Services.Krios
             if (!current.IsAuthenticated)
                 throw new AppException(AppException.ErrorCodes.InvalidCredential, "Sign in to view login history.");
 
-            var account = await LoadAccount(current);
+            User? account = null;
+            try
+            {
+                account = await LoadAccount(current);
+            }
+            catch
+            {
+                // Fall back to the JWT role if the user row cannot be loaded.
+            }
             var role = account?.role ?? current.Role;
             var canSeeOrg = current.IsSuperAdmin || LoginClientInfo.CanViewOrgHistory(role);
 
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
             await EnsureTable(db);
+            if (!await TableExists(db))
+                return new List<LoginHistory>();
 
             var sql = @"
                 SELECT id, ""orgId"", ""locationId"", ""userId"", ""userName"", identifier, role, outlet,
@@ -121,9 +131,20 @@ namespace Krios.Services.Krios
                 db.AddParameter(cmd, "userId", DbTypes.Types.Long).Value = req.userId;
 
             var rows = new List<LoginHistory>();
-            using var reader = await db.Execute(cmd);
-            while (await reader.ReadAsync())
-                rows.Add(Map(reader));
+            try
+            {
+                using var reader = await db.Execute(cmd);
+                while (await reader.ReadAsync())
+                    rows.Add(Map(reader));
+            }
+            catch
+            {
+                tableReady = false;
+                await EnsureTable(db);
+                using var reader = await db.Execute(cmd);
+                while (await reader.ReadAsync())
+                    rows.Add(Map(reader));
+            }
             return rows;
         }
 
@@ -185,7 +206,12 @@ namespace Krios.Services.Krios
         private static async Task EnsureTable(IDb db)
         {
             if (tableReady) return;
-            var cmd = db.GetCommand(@"
+            var exists = await TableExists(db);
+            if (!exists)
+            {
+                try
+                {
+                    var cmd = db.GetCommand(@"
                 CREATE TABLE IF NOT EXISTS ""loginHistory"" (
                     id BIGSERIAL PRIMARY KEY,
                     ""orgId"" BIGINT NOT NULL DEFAULT 0,
@@ -207,12 +233,98 @@ namespace Krios.Services.Krios
                     country VARCHAR(128) DEFAULT '',
                     location VARCHAR(255) DEFAULT '',
                     createdon TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                );
-                CREATE INDEX IF NOT EXISTS idx_login_history_org ON ""loginHistory"" (""orgId"", createdon DESC);
-                CREATE INDEX IF NOT EXISTS idx_login_history_user ON ""loginHistory"" (""userId"", createdon DESC);
-            ");
-            await db.ExecuteNonQuery(cmd);
-            tableReady = true;
+                );");
+                    await db.ExecuteNonQuery(cmd);
+                }
+                catch
+                {
+                    exists = await TableExists(db);
+                    if (!exists) throw;
+                }
+                exists = await TableExists(db);
+            }
+
+            if (exists)
+            {
+                await TryAddMissingColumns(db);
+                await TryCreateIndex(db, @"CREATE INDEX IF NOT EXISTS idx_login_history_org ON ""loginHistory"" (""orgId"", createdon DESC);");
+                await TryCreateIndex(db, @"CREATE INDEX IF NOT EXISTS idx_login_history_user ON ""loginHistory"" (""userId"", createdon DESC);");
+                tableReady = true;
+            }
+        }
+
+        private static async Task<bool> TableExists(IDb db)
+        {
+            var cmd = db.GetCommand(@"
+                SELECT 1 FROM information_schema.tables
+                WHERE table_schema = ANY (current_schemas(false))
+                  AND table_name IN ('loginHistory', 'loginhistory')
+                LIMIT 1");
+            using var reader = await db.Execute(cmd);
+            return await reader.ReadAsync();
+        }
+
+        private static async Task TryAddMissingColumns(IDb db)
+        {
+            var columns = new (string name, string ddl)[]
+            {
+                ("orgId", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""orgId"" BIGINT NOT NULL DEFAULT 0"),
+                ("locationId", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""locationId"" BIGINT NOT NULL DEFAULT 0"),
+                ("userId", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""userId"" BIGINT NOT NULL DEFAULT 0"),
+                ("userName", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""userName"" VARCHAR(255) DEFAULT ''"),
+                ("identifier", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS identifier VARCHAR(255) DEFAULT ''"),
+                ("role", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS role VARCHAR(64) DEFAULT ''"),
+                ("outlet", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS outlet VARCHAR(255) DEFAULT ''"),
+                ("eventName", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""eventName"" VARCHAR(32) NOT NULL DEFAULT 'Login'"),
+                ("success", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS success BOOLEAN NOT NULL DEFAULT FALSE"),
+                ("reason", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS reason VARCHAR(128) DEFAULT ''"),
+                ("ipAddress", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""ipAddress"" VARCHAR(64) DEFAULT ''"),
+                ("userAgent", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""userAgent"" TEXT DEFAULT ''"),
+                ("device", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS device VARCHAR(128) DEFAULT ''"),
+                ("acceptLanguage", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS ""acceptLanguage"" VARCHAR(128) DEFAULT ''"),
+                ("city", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS city VARCHAR(128) DEFAULT ''"),
+                ("region", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS region VARCHAR(128) DEFAULT ''"),
+                ("country", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS country VARCHAR(128) DEFAULT ''"),
+                ("location", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS location VARCHAR(255) DEFAULT ''"),
+                ("createdon", @"ALTER TABLE ""loginHistory"" ADD COLUMN IF NOT EXISTS createdon TIMESTAMPTZ NOT NULL DEFAULT NOW()"),
+            };
+            foreach (var column in columns)
+            {
+                if (await ColumnExists(db, column.name)) continue;
+                try
+                {
+                    await db.ExecuteNonQuery(db.GetCommand(column.ddl));
+                }
+                catch
+                {
+                    // A database user without DDL rights must still be able to read existing rows.
+                }
+            }
+        }
+
+        private static async Task<bool> ColumnExists(IDb db, string column)
+        {
+            var cmd = db.GetCommand(@"
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = ANY (current_schemas(false))
+                  AND table_name IN ('loginHistory', 'loginhistory')
+                  AND column_name IN (@c, lower(@c))
+                LIMIT 1");
+            db.AddParameter(cmd, "c", DbTypes.Types.String).Value = column;
+            using var reader = await db.Execute(cmd);
+            return await reader.ReadAsync();
+        }
+
+        private static async Task TryCreateIndex(IDb db, string sql)
+        {
+            try
+            {
+                await db.ExecuteNonQuery(db.GetCommand(sql));
+            }
+            catch
+            {
+                // Index creation is optional when the app role cannot run DDL.
+            }
         }
 
         private static LoginHistory Map(DbDataReader reader)
@@ -223,29 +335,70 @@ namespace Krios.Services.Krios
                 orgId = ReadLong(reader, "orgId"),
                 locationId = ReadLong(reader, "locationId"),
                 userId = ReadLong(reader, "userId"),
-                userName = reader["userName"]?.ToString() ?? "",
-                identifier = reader["identifier"]?.ToString() ?? "",
-                role = reader["role"]?.ToString() ?? "",
-                outlet = reader["outlet"]?.ToString() ?? "",
-                eventName = reader["eventName"]?.ToString() ?? "",
-                success = reader["success"] != DBNull.Value && Convert.ToBoolean(reader["success"]),
-                reason = reader["reason"]?.ToString() ?? "",
-                ipAddress = reader["ipAddress"]?.ToString() ?? "",
-                userAgent = reader["userAgent"]?.ToString() ?? "",
-                device = reader["device"]?.ToString() ?? "",
-                acceptLanguage = reader["acceptLanguage"]?.ToString() ?? "",
-                city = reader["city"]?.ToString() ?? "",
-                region = reader["region"]?.ToString() ?? "",
-                country = reader["country"]?.ToString() ?? "",
-                location = reader["location"]?.ToString() ?? "",
-                createdon = reader["createdon"] == DBNull.Value ? DateTime.UtcNow : Convert.ToDateTime(reader["createdon"]),
+                userName = ReadString(reader, "userName"),
+                identifier = ReadString(reader, "identifier"),
+                role = ReadString(reader, "role"),
+                outlet = ReadString(reader, "outlet"),
+                eventName = ReadString(reader, "eventName"),
+                success = ReadBool(reader, "success"),
+                reason = ReadString(reader, "reason"),
+                ipAddress = ReadString(reader, "ipAddress"),
+                userAgent = ReadString(reader, "userAgent"),
+                device = ReadString(reader, "device"),
+                acceptLanguage = ReadString(reader, "acceptLanguage"),
+                city = ReadString(reader, "city"),
+                region = ReadString(reader, "region"),
+                country = ReadString(reader, "country"),
+                location = ReadString(reader, "location"),
+                createdon = ReadUtc(reader, "createdon"),
             };
         }
 
         private static long ReadLong(DbDataReader reader, string column)
         {
+            if (!HasColumn(reader, column)) return 0;
             var value = reader[column];
-            return value == DBNull.Value ? 0 : Convert.ToInt64(value);
+            return value == null || value == DBNull.Value ? 0 : Convert.ToInt64(value);
+        }
+
+        private static string ReadString(DbDataReader reader, string column)
+        {
+            if (!HasColumn(reader, column)) return "";
+            var value = reader[column];
+            return value == null || value == DBNull.Value ? "" : value.ToString() ?? "";
+        }
+
+        private static bool ReadBool(DbDataReader reader, string column)
+        {
+            if (!HasColumn(reader, column)) return false;
+            var value = reader[column];
+            if (value == null || value == DBNull.Value) return false;
+            if (value is bool b) return b;
+            var text = value.ToString()?.Trim() ?? "";
+            if (bool.TryParse(text, out var parsed)) return parsed;
+            if (text == "1" || text.Equals("t", StringComparison.OrdinalIgnoreCase) || text.Equals("yes", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        private static DateTime ReadUtc(DbDataReader reader, string column)
+        {
+            if (!HasColumn(reader, column)) return DateTime.UtcNow;
+            var value = reader[column];
+            if (value == null || value == DBNull.Value) return DateTime.UtcNow;
+            if (value is DateTimeOffset dto) return dto.UtcDateTime;
+            var parsed = Convert.ToDateTime(value);
+            return parsed.Kind == DateTimeKind.Utc ? parsed : DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+        }
+
+        private static bool HasColumn(DbDataReader reader, string column)
+        {
+            for (var i = 0; i < reader.FieldCount; i++)
+            {
+                if (string.Equals(reader.GetName(i), column, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         private static string Truncate(string? value, int max)

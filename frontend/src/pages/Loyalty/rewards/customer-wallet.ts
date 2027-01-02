@@ -7,6 +7,7 @@ import { canCustomerSpin, getTodayWheelSpin } from "@/pages/PrizeWheel/wheel-ser
 import { issuedAtOf, isRewardWithinValidity, offerExpiryDate, offerValidityDaysFromDb } from "@/pages/PrizeWheel/reward-distribution";
 import { CUSTOMER_REWARDS } from "@/pages/Loyalty/rewards/customer-reward-service";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export type WalletReward = {
   id: string;
   title: string;
@@ -44,7 +45,7 @@ export type CustomerWallet = {
 };
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 function rewardValueLabel(type: string, value: number, title: string) {

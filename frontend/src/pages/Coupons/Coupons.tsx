@@ -59,6 +59,7 @@ import { useTenant } from "@/tenant";
 import { usePermissions } from "@/pages/Roles/permissions";
 import { useAuth } from "@/hooks/useAuth";
 
+import { salonToday } from "@/pages/Book/salon-time";
 const title = "Coupon management — Krios";
 const description = "Create coupon schemes, generate code pools, and track redemptions at POS.";
 
@@ -231,7 +232,7 @@ function CouponsPage() {
     }
     const start = String(editing["validityStart"] ?? "").slice(0, 10);
     const end = String(editing["validityEnd"] ?? "").slice(0, 10);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = salonToday();
     if (start && end && end < start) {
       return void toast.error("Coupon end date must be on or after the start date.");
     }

@@ -17,6 +17,7 @@ import { customerService, mergePosLookupKeep } from "@/services/customer.service
 import { orgIsGrowthPackage, pointsFromStoreOffer } from "@/pages/Growth/growth-claim";
 import { CUSTOMER_REWARDS } from "@/pages/Loyalty/rewards/customer-reward-service";
 
+import { salonToday } from "@/pages/Book/salon-time";
 type EarnedOffer = {
   key: string;
   title: string;
@@ -33,7 +34,7 @@ function offerStatus(row: Row): EarnedOffer["status"] {
   const raw = String(row["status"] ?? "").trim();
   if (/^(redeemed|used|claimed|completed)$/i.test(raw)) return "Redeemed";
   const expires = String(row["expiresAt"] ?? "").slice(0, 10);
-  const day = new Date().toISOString().slice(0, 10);
+  const day = salonToday();
   if (expires && expires < day) return "Expired";
   if (/^expired$/i.test(raw) || /^cancelled$/i.test(raw)) return "Expired";
   return "Pending";
@@ -261,7 +262,7 @@ export function GrowthClaimPage() {
           return;
         }
       }
-      const today = new Date().toISOString().slice(0, 10);
+      const today = salonToday();
       void update(item.collection, item.row.id, { ...item.row, status: "Redeemed", redeemedAt: today });
       toast.success(`Claimed ${item.title}`, {
         description:

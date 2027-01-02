@@ -3,6 +3,7 @@ import { sameId } from "@/ids";
 import type { Db, Row } from "@/store";
 import type { CouponRule } from "@/pages/Coupons/coupon-schema";
 import { VOUCHERS } from "@/pages/Coupons/voucher-local";
+import { salonToday } from "@/pages/Book/salon-time";
 
 export type CouponCodeStatus = "Available" | "Issued" | "Used" | "Expired" | "Cancelled";
 
@@ -62,7 +63,7 @@ export function previewPoolCodes(coupon: Row, count = 3) {
 function isSchemeExpired(coupon: CouponRule | Row, at = new Date()) {
   const end = str(coupon, "validityEnd");
   if (!end) return false;
-  return end < at.toISOString().slice(0, 10);
+  return end < salonToday(at);
 }
 
 export function resolvePoolCodeStatus(voucher: Row, scheme?: CouponRule | Row): CouponCodeStatus {

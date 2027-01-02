@@ -9,6 +9,7 @@ import {
   type BillPreviewLine,
   type BillSettings,
 } from "@/pages/Settings/bill-settings";
+import { salonBillDate } from "@/pages/Book/salon-time";
 
 type Props = {
   settings: BillSettings;
@@ -23,10 +24,7 @@ type Props = {
 };
 
 function todayLabel() {
-  const d = new Date();
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return `${dd}/${mm}/${d.getFullYear()}`;
+  return salonBillDate();
 }
 
 export function sampleBillLines(gstRate: number): BillPreviewLine[] {
