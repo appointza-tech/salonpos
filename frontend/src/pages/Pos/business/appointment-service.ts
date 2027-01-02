@@ -6,6 +6,7 @@ import { approvedLeaveOn, staffById } from "@/pages/Attendance/hr";
 import { emitBusinessEvent } from "@/pages/Pos/business/event-bus";
 import type { BusinessStore } from "@/pages/Pos/business/types";
 
+import { salonStamp } from "@/pages/Book/salon-time";
 export type AppointmentBookingInput = {
   orgId: EntityId;
   locationId: EntityId;
@@ -105,7 +106,7 @@ export function completeAppointment(
     invoiceId: input.invoiceId,
   });
 
-  const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+  const stamp = salonStamp();
   emitBusinessEvent(store, {
     type: "APPOINTMENT_COMPLETED",
     orgId: input.orgId,
@@ -136,7 +137,7 @@ export function cancelAppointment(
     type: "APPOINTMENT_CANCELLED",
     orgId: input.orgId,
     locationId: input.locationId,
-    at: new Date().toISOString().slice(0, 16).replace("T", " "),
+    at: salonStamp(),
     entityId: input.appointmentId,
     customerId: String(appt["customerId"] ?? ""),
   });

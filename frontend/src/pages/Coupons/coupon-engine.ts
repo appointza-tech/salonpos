@@ -15,6 +15,7 @@ import {
 } from "@/pages/Coupons/coupon-schema";
 import { lineMatchesServiceSpec } from "@/pages/Memberships/membership";
 
+import { salonStamp, salonToday } from "@/pages/Book/salon-time";
 export const QR_OFFERS = "qrOffers";
 export const QR_OFFER_REDEMPTIONS = "qrOfferRedemptions";
 
@@ -77,7 +78,7 @@ function dayKey(d: Date) {
 }
 
 function todayStr(d: Date) {
-  return d.toISOString().slice(0, 10);
+  return salonToday(d);
 }
 
 function timeStr(d: Date) {
@@ -581,7 +582,7 @@ export function recordCouponUsage(
     staff?: string;
   },
 ) {
-  const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+  const stamp = salonStamp();
   const today = stamp.slice(0, 10);
 
   store.create(COUPON_REDEMPTIONS, {

@@ -187,7 +187,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "unitCost", DbTypes.Types.Decimal).Value = entity.unitCost;
             db.AddParameter(cmd, "sellPrice", DbTypes.Types.Decimal).Value = entity.sellPrice;
             db.AddParameter(cmd, "batch", DbTypes.Types.String).Value = entity.batch ?? "";
-            db.AddParameter(cmd, "expiry", DbTypes.Types.Date).Value = entity.expiry ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "expiry", DbTypes.Types.Date).Value = entity.expiry ?? SalonClock.Today();
             db.AddParameter(cmd, "vendorId", DbTypes.Types.Long).Value = entity.vendorId;
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;

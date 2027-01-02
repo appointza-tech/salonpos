@@ -12,10 +12,11 @@ import {
   outletInvoicePrefixError,
 } from "@/pages/Invoices/invoice-number";
 
+import { salonToday } from "@/pages/Book/salon-time";
 const title = "Outlets";
 const description = "Manage outlets with address, ownership, GSTIN, GST % and royalty terms.";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => salonToday();
 
 const GST_PRICE_OPTIONS = [
   { value: "0", label: "Exclude GST" },

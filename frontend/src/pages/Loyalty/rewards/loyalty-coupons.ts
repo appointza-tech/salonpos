@@ -9,6 +9,7 @@ import { CUSTOMER_REWARDS } from "@/pages/Loyalty/rewards/customer-reward-servic
 import { resolvePoolCodeStatus } from "@/pages/Coupons/coupon-code-pool";
 import { VOUCHERS } from "@/pages/Coupons/voucher-local";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export type LoyaltyCouponStatus = "Pending" | "Active" | "Redeemed" | "Expired";
 
 export type LoyaltyCoupon = {
@@ -30,7 +31,7 @@ export type LoyaltyCoupon = {
 };
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 function invoiceRefFromRow(row: Row) {

@@ -1,4 +1,5 @@
 import type { Row } from "@/store";
+import { salonToday } from "@/pages/Book/salon-time";
 
 function isNewRowId(id: string | number | undefined): boolean {
   if (id === undefined || id === null || id === "") return true;
@@ -33,12 +34,12 @@ const DATE_ENTITY_FIELDS = new Set([
 
 function formatDateField(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) return salonToday(value);
   const s = String(value);
   const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
   if (iso) return iso[1]!;
   const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toISOString().slice(0, 10);
+  return Number.isNaN(d.getTime()) ? s : salonToday(d);
 }
 
 function serializeField(key: string, value: unknown): string | number {

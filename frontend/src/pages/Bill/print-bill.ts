@@ -16,6 +16,7 @@ import {
 import { claimedRewardFooterNotes } from "@/pages/Invoices/invoice-claimed-rewards";
 import { withOutletContactFallback } from "@/pages/Settings/bill-contact";
 import { invoiceDiscountTotal } from "@/pages/Reports/sales-analytics";
+import { salonBillDate } from "@/pages/Book/salon-time";
 import type { Db, Row } from "@/store";
 
 export type BillDiscountLine = { label: string; amount: number };
@@ -52,12 +53,7 @@ function escapeHtml(value: string) {
 }
 
 export function formatBillDate(raw?: string) {
-  const d = raw ? new Date(raw) : new Date();
-  if (Number.isNaN(d.getTime())) {
-    const today = new Date();
-    return `${String(today.getDate()).padStart(2, "0")}/${String(today.getMonth() + 1).padStart(2, "0")}/${today.getFullYear()}`;
-  }
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  return salonBillDate(raw);
 }
 
 function num(value: unknown) {
@@ -114,20 +110,8 @@ export function linesFromInvoice(row: Row, defaultGst = 5, pricesIncludeGst = fa
   });
 }
 
-function impliedInvoiceDiscount(row: Row, pricesIncludeGst = false) {
-  const explicit =
-    num(row["discount"]) +
-    num(row["membershipDiscount"]) +
-    num(row["couponDiscount"]) +
-    num(row["rewardDiscount"]) +
-    num(row["pointsValue"]);
-  if (explicit > 0) return explicit;
-  const subtotal = num(row["subtotal"]);
-  const tax = num(row["tax"]);
-  const total = num(row["total"]);
-  if (subtotal <= 0) return 0;
-  if (pricesIncludeGst || tax <= 0) return Math.max(0, Math.round(subtotal - total));
-  return Math.max(0, Math.round(subtotal + tax - total));
+function impliedInvoiceDiscount(row: Row, _pricesIncludeGst = false) {
+  return invoiceDiscountTotal(row);
 }
 
 export function discountLinesFromInvoice(row: Row, pricesIncludeGst = false): BillDiscountLine[] {

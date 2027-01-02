@@ -24,6 +24,7 @@ import { useListView } from "@/list-view";
 import { useCollection, useData, type Row } from "@/store";
 import { useTenant } from "@/tenant";
 
+import { salonToday } from "@/pages/Book/salon-time";
 const title = "QR Offers";
 const description = "Birthday, welcome and tier offers shown after customer check-in.";
 
@@ -132,7 +133,7 @@ export function OffersPage() {
               ],
             }}
             prepareNew={(row) => {
-              const start = new Date().toISOString().slice(0, 10);
+              const start = salonToday();
               return {
                 ...row,
                 validityStart: String(row["validityStart"] ?? "") || start,
@@ -205,7 +206,7 @@ export function OffersPage() {
                   const showInvoice = invoice && invoice !== "0";
                   const expires = offerExpiryDate(String(row["issuedAt"] ?? ""), rewardConfig.offerValidityDays);
                   const expired =
-                    String(row["status"]) === "Issued" && expires && expires < new Date().toISOString().slice(0, 10);
+                    String(row["status"]) === "Issued" && expires && expires < salonToday();
                   return (
                     <div key={String(row.id)} className="rounded-xl border border-border bg-card p-4 shadow-sm">
                       <div className="flex items-start justify-between gap-2">
@@ -250,7 +251,7 @@ export function OffersPage() {
                     const showInvoice = invoice && invoice !== "0";
                     const expires = offerExpiryDate(String(row["issuedAt"] ?? ""), rewardConfig.offerValidityDays);
                     const expired =
-                      String(row["status"]) === "Issued" && expires && expires < new Date().toISOString().slice(0, 10);
+                      String(row["status"]) === "Issued" && expires && expires < salonToday();
                     return (
                       <TableRow key={String(row.id)}>
                         <TableCell className="font-medium">{String(row["offerTitle"] ?? row["offerId"] ?? "Offer")}</TableCell>

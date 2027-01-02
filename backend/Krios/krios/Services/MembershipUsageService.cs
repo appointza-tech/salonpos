@@ -203,7 +203,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "quantity", DbTypes.Types.Decimal).Value = entity.quantity;
             db.AddParameter(cmd, "type", DbTypes.Types.String).Value = entity.type ?? "";
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
-            db.AddParameter(cmd, "usedOn", DbTypes.Types.Date).Value = entity.usedOn ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "usedOn", DbTypes.Types.Date).Value = entity.usedOn ?? SalonClock.Today();
             db.AddParameter(cmd, "benefitAmount", DbTypes.Types.Decimal).Value = entity.benefitAmount;
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;

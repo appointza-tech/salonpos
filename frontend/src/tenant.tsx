@@ -8,6 +8,7 @@ import type { OrganizationRes } from "@/model/organizations";
 import { authTokenStore } from "@/utils/auth-token.util";
 import { assignedOutletId, locksToAssignedOutlet } from "@/outlet-scope";
 import { isPublicSalonBrowserPath } from "@/pages/Book/public-route";
+import { setSalonTimeZone } from "@/pages/Book/salon-time";
 import { loadPublicSalonBootstrapDb } from "@/hooks/usePublicSalonBootstrap";
 import {
   clearTenantSession,
@@ -368,6 +369,11 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     () => org.locations.find((l) => String(l.locationId) === String(locationId)) ?? null,
     [org, locationId],
   );
+
+  useEffect(() => {
+    const zone = String(location?.timezone || org.locations[0]?.timezone || "").trim();
+    setSalonTimeZone(zone);
+  }, [location, org.locations]);
 
   const value = useMemo<Ctx>(
     () => ({

@@ -187,8 +187,8 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = entity.orgId;
             db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = entity.locationId;
             db.AddParameter(cmd, "type", DbTypes.Types.String).Value = entity.type ?? "";
-            db.AddParameter(cmd, "fromDate", DbTypes.Types.Date).Value = entity.fromDate ?? DateTime.UtcNow.Date;
-            db.AddParameter(cmd, "toDate", DbTypes.Types.Date).Value = entity.toDate ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "fromDate", DbTypes.Types.Date).Value = entity.fromDate ?? SalonClock.Today();
+            db.AddParameter(cmd, "toDate", DbTypes.Types.Date).Value = entity.toDate ?? SalonClock.Today();
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
             db.AddParameter(cmd, "approver", DbTypes.Types.String).Value = entity.approver ?? "";
             db.AddParameter(cmd, "reason", DbTypes.Types.String).Value = entity.reason ?? "";

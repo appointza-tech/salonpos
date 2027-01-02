@@ -1,6 +1,7 @@
 import type { EntityId } from "@/ids";
 import type { Row } from "@/store";
 
+import { salonToday, salonYear } from "@/pages/Book/salon-time";
 /** How the discount is calculated. */
 export const DISCOUNT_TYPES = [
   { value: "percentage", label: "Percentage discount", example: "10% off" },
@@ -173,8 +174,8 @@ export function emptyCoupon(orgId: EntityId, locationId: EntityId): Row {
     paymentMethod: "Any",
     firstAppointmentOnly: "No",
     advanceBookingDays: 0,
-    validityStart: new Date().toISOString().slice(0, 10),
-    validityEnd: `${new Date().getFullYear()}-12-31`,
+    validityStart: salonToday(),
+    validityEnd: `${salonYear()}-12-31`,
     validDays: "all",
     validTimeStart: "",
     validTimeEnd: "",

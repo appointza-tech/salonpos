@@ -23,6 +23,7 @@ import { forceWorkspaceSignOut } from "@/session";
 import { authTokenStore } from "@/utils/auth-token.util";
 import { toast } from "sonner";
 
+import { salonToday } from "@/pages/Book/salon-time";
 function isAuthLoadFailure(message: string) {
   const m = message.toLowerCase();
   return (
@@ -339,7 +340,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Ctx>(() => {
     const defaultLocation = locationId === "all" ? (org.locations[0]?.locationId ?? 0) : locationId;
     const actor = String(user?.email || user?.id || "system");
-    const today = new Date().toISOString().slice(0, 10);
+    const today = salonToday();
     const resolveLocationId = (row: Row) => {
       const raw = row["locationId"];
       if (raw !== undefined && raw !== null && raw !== "") return Number(raw) || 0;

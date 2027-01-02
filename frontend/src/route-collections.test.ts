@@ -30,4 +30,10 @@ describe("collectionKeysForPath", () => {
   it("loads roles for the users screen, not only /roles", () => {
     expect(collectionKeysForPath("/users")).toContain("roles");
   });
+
+  it("loads payroll inputs on direct /payroll open, including commissions", () => {
+    expect(collectionKeysForPath("/payroll")).toEqual(
+      expect.arrayContaining(["commissions", "staff", "attendance", "leaves", "shifts", "payroll"]),
+    );
+  });
 });

@@ -12,6 +12,7 @@ import {
 import type { CouponRule } from "@/pages/Coupons/coupon-schema";
 import { lineMatchesServiceSpec } from "@/pages/Memberships/membership";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const VOUCHERS = "vouchers";
 
 /** Quanto-style voucher types. */
@@ -319,7 +320,7 @@ export function issueVoucher(
   if (!schemeRow) return { ok: false as const, error: "Coupon scheme not found" };
 
   const scheme = normalizeCoupon(schemeRow, "coupons");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   const customerId = Number(input.customerId) || 0;
 
   const poolAvailable = (store.db[VOUCHERS] ?? []).find((v) => {
@@ -392,7 +393,7 @@ export function claimVoucherAtPos(
     return { ok: false, duplicate: true, error: "Coupon already used" };
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   const redeemCustomer = input.customerId || str(voucher, "issueTo") || str(voucher, "customerId");
   store.update(VOUCHERS, input.voucherId, {
     ...voucher,

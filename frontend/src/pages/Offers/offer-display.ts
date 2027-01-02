@@ -1,6 +1,7 @@
 import type { Row } from "@/store";
 import { formatServiceSpec } from "@/pages/Memberships/membership";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const OFFER_TYPES = ["% off", "Flat off", "Free item", "Free service", "Buy X get free"] as const;
 
 export function ordinal(n: number) {
@@ -57,7 +58,7 @@ export function getOfferBadgeLabel(offer: Row) {
   return type || "Offer";
 }
 
-export function calendarDaysUntil(end: string, from = new Date().toISOString().slice(0, 10)): number | null {
+export function calendarDaysUntil(end: string, from = salonToday()): number | null {
   const stop = String(end ?? "").slice(0, 10);
   const start = String(from ?? "").slice(0, 10);
   if (!stop) return null;

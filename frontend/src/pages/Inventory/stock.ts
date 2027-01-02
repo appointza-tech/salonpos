@@ -23,7 +23,8 @@ import {
   inventoryValuation,
   type StockType,
 } from "@/pages/Pos/business/inventory-service";
-import type { InventoryAvailabilityLine, InventoryMissingProduct } from "@/model/inventory";
+import type { InventoryAvailabilityLine, InventoryMissingProduct } from "@/model/inventory";
+import { salonToday } from "@/pages/Book/salon-time";
 
 export {
   STOCK_MOVEMENTS,
@@ -151,7 +152,7 @@ export function useStockService() {
           quantity: input.quantity,
           direction: input.direction,
           reason: input.reason,
-          date: new Date().toISOString().slice(0, 10),
+          date: salonToday(),
         });
         if (!res.ok) return { ok: false as const, error: res.errorMessage || "Could not adjust stock" };
         await reloadCollections(["inventory", "stockMovements"]);

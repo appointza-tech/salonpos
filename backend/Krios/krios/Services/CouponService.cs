@@ -123,7 +123,7 @@ namespace Krios.Services.Krios
                 || string.Equals(v.status, "Redeemed", StringComparison.OrdinalIgnoreCase);
             if (billed) return "Used";
             if (coupon.validityEnd.HasValue
-                && coupon.validityEnd.Value.Date < DateTime.UtcNow.Date
+                && coupon.validityEnd.Value.Date < SalonClock.Today()
                 && string.Equals(v.poolGenerated, "Yes", StringComparison.OrdinalIgnoreCase))
                 return "Expired";
             if (v.customerId > 0) return "Issued";
@@ -159,7 +159,7 @@ namespace Krios.Services.Krios
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Coupon end date must be on or after the start date.");
 
             if (entity.validityEnd.HasValue
-                && entity.validityEnd.Value.Date < DateTime.UtcNow.Date
+                && entity.validityEnd.Value.Date < SalonClock.Today()
                 && !string.Equals(entity.status, "Inactive", StringComparison.OrdinalIgnoreCase))
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Coupon end date is in the past — set a future end date or mark the scheme Inactive.");
         }
@@ -461,7 +461,7 @@ namespace Krios.Services.Krios
                 if (used && !string.Equals(voucher.unlimited, "Yes", StringComparison.OrdinalIgnoreCase))
                     return new CouponClaimAtPosRes { errorMessage = "Coupon already used" };
 
-                var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+                var today = SalonClock.TodayIso();
                 voucher.status = "Redeemed";
                 voucher.invoiceId = req.invoiceId;
                 voucher.billId = req.invoiceId;
@@ -569,7 +569,7 @@ namespace Krios.Services.Krios
                     return (false, "Not valid at this outlet");
             }
 
-            var today = DateTime.UtcNow.Date;
+            var today = SalonClock.Today();
             if (coupon.validityStart.HasValue && today < coupon.validityStart.Value.Date)
                 return (false, "Coupon not started yet");
             if (coupon.validityEnd.HasValue && today > coupon.validityEnd.Value.Date)
@@ -745,8 +745,8 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "paymentMethod", DbTypes.Types.String).Value = entity.paymentMethod ?? "";
             db.AddParameter(cmd, "firstAppointmentOnly", DbTypes.Types.String).Value = entity.firstAppointmentOnly ?? "";
             db.AddParameter(cmd, "advanceBookingDays", DbTypes.Types.Integer).Value = AsInt(entity.advanceBookingDays);
-            db.AddParameter(cmd, "validityStart", DbTypes.Types.Date).Value = entity.validityStart ?? DateTime.UtcNow.Date;
-            db.AddParameter(cmd, "validityEnd", DbTypes.Types.Date).Value = entity.validityEnd ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "validityStart", DbTypes.Types.Date).Value = entity.validityStart ?? SalonClock.Today();
+            db.AddParameter(cmd, "validityEnd", DbTypes.Types.Date).Value = entity.validityEnd ?? SalonClock.Today();
             db.AddParameter(cmd, "validDays", DbTypes.Types.String).Value = entity.validDays ?? "";
             db.AddParameter(cmd, "validTimeStart", DbTypes.Types.Time).Value = AsTime(entity.validTimeStart);
             db.AddParameter(cmd, "validTimeEnd", DbTypes.Types.Time).Value = AsTime(entity.validTimeEnd);

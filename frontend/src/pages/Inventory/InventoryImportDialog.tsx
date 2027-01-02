@@ -42,6 +42,7 @@ import { stockMovementService } from "@/services/stockMovement.service";
 import { downloadXlsx } from "@/utils/export-xlsx";
 import { readSpreadsheetFile } from "@/utils/read-xlsx";
 
+import { salonToday } from "@/pages/Book/salon-time";
 function apiDate(value: string | undefined): string | null {
   const s = String(value ?? "").trim();
   if (!s) return null;
@@ -197,7 +198,7 @@ export function InventoryImportDialog({
                 quantity: payload.openingQty,
                 direction: "in",
                 reason: "Opening balance",
-                date: new Date().toISOString().slice(0, 10),
+                date: salonToday(),
               });
               if (!adjusted.ok) {
                 results[index] = "failed";

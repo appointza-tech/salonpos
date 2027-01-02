@@ -298,7 +298,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "category", DbTypes.Types.String).Value = entity.category ?? "";
             db.AddParameter(cmd, "vendor", DbTypes.Types.String).Value = entity.vendor ?? "";
             db.AddParameter(cmd, "outlet", DbTypes.Types.String).Value = entity.outlet ?? "";
-            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? SalonClock.Today();
             db.AddParameter(cmd, "amount", DbTypes.Types.Decimal).Value = entity.amount;
             db.AddParameter(cmd, "payment", DbTypes.Types.String).Value = entity.payment ?? "";
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";

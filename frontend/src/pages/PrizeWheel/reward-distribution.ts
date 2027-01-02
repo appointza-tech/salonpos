@@ -4,6 +4,7 @@ import type { Db, Row } from "@/store";
 import { useDataOptional } from "@/store";
 import { useTenant } from "@/tenant";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const CUSTOMER_TIERS = ["Bronze", "Silver", "Gold", "Platinum"] as const;
 export type CustomerTier = (typeof CUSTOMER_TIERS)[number];
 
@@ -107,7 +108,7 @@ export function offerAvailWithinMessage(days: number, prizeLabel?: string): stri
 export function isIssuedOfferOpen(row: Row, validityDays: number, onDate?: string): boolean {
   const issued = issuedAtOf(row);
   if (!issued) return true;
-  const day = onDate ?? new Date().toISOString().slice(0, 10);
+  const day = onDate ?? salonToday();
   const expiry = offerExpiryDate(issued, validityDays);
   return !expiry || day <= expiry;
 }

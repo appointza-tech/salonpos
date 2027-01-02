@@ -2,18 +2,17 @@ import type { EntityId } from "@/ids";
 import type { Db, Row } from "@/store";
 import type { LoyaltyStore } from "@/pages/Loyalty/loyalty-service";
 
+import { addCalendarDaysIso, salonToday } from "@/pages/Book/salon-time";
 export const CUSTOMER_REWARDS = "customerRewards";
 
 export type CustomerRewardStore = LoyaltyStore;
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 function addDays(from: string, days: number) {
-  const d = new Date(from);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return addCalendarDaysIso(from, days);
 }
 
 export function hasCustomerRewardForSource(db: Db, sourceType: string, sourceId: string) {

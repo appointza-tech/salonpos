@@ -204,7 +204,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "balanceBefore", DbTypes.Types.Decimal).Value = entity.balanceBefore;
             db.AddParameter(cmd, "balanceAfter", DbTypes.Types.Decimal).Value = entity.balanceAfter;
             db.AddParameter(cmd, "reason", DbTypes.Types.String).Value = entity.reason ?? "";
-            db.AddParameter(cmd, "expiresOn", DbTypes.Types.Date).Value = entity.expiresOn ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "expiresOn", DbTypes.Types.Date).Value = entity.expiresOn ?? SalonClock.Today();
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;

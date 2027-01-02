@@ -2,13 +2,14 @@ import type { EntityId } from "@/ids";
 import type { Db, Row } from "@/store";
 import type { LoyaltyStore } from "@/pages/Loyalty/loyalty-service";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const PARTNER_COUPONS = "partnerCoupons";
 export const PARTNERSHIPS = "partnerships";
 
 export type PartnerStore = LoyaltyStore;
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 function parseFlatAmount(text: string) {

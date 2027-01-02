@@ -9,6 +9,7 @@ import { findLiveMembership } from "@/pages/Memberships/membership";
 import { programOfType } from "@/pages/LoyaltyQr/qr-loyalty";
 import { issueEligibleOffers, QR_OFFERS } from "@/pages/Offers/offer-redemption-service";
 
+import { salonToday, salonYear } from "@/pages/Book/salon-time";
 export const QR_CHECKINS = "qrCheckins";
 
 export type CheckinStore = CustomerStore & LoyaltyStore;
@@ -41,7 +42,7 @@ function computeTier(visits: number, points: number) {
 }
 
 export function hasApprovedCheckinToday(db: CheckinStore["db"], customerId: EntityId, day?: string) {
-  const on = day ?? new Date().toISOString().slice(0, 10);
+  const on = day ?? salonToday();
   return (db[QR_CHECKINS] ?? []).some(
     (c) =>
       String(c["customerId"]) === customerId &&
@@ -102,11 +103,11 @@ export function processCheckinApproval(
   });
 
   let earnedFromBill = 0;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   if (input.billAmount > 0 && !hasInvoiceEarnToday(store.db, customerId, today)) {
     earnedFromBill = earnPoints(input.billAmount, rule);
   }
-  const year = new Date().getFullYear();
+  const year = salonYear();
   const birthdayPts = input.birthdayBonus && !hasBirthdayBonusThisYear(store.db, customerId, year) ? 50 : 0;
   const totalEarn = earnedFromBill + birthdayPts;
 
@@ -119,7 +120,7 @@ export function processCheckinApproval(
       referenceId: checkinId,
       programId: rule.programId,
       locationId: input.locationId,
-      expiresOn: addExpiry(new Date().toISOString().slice(0, 10), rule.expiryMonths),
+      expiresOn: addExpiry(salonToday(), rule.expiryMonths),
       reason: [
         earnedFromBill ? `Check-in bill · +${earnedFromBill} pts` : "",
         birthdayPts ? `Birthday bonus · +${birthdayPts} pts` : "",

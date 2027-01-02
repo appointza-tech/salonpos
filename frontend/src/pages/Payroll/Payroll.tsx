@@ -10,6 +10,7 @@ import { useCollection, useData } from "@/store";
 import { useTenant } from "@/tenant";
 import { useListView } from "@/list-view";
 import { deriveAttendanceRows, monthRange, payrollForStaff } from "@/pages/Attendance/hr";
+import { salonMonth, salonToday } from "@/pages/Book/salon-time";
 
 const title = "Payroll";
 const description = "Net pay from staff salary, attendance/leave and the commission ledger.";
@@ -26,7 +27,7 @@ export function Page() {
   const { rows: leaves } = useCollection("leaves");
   const { rows: commissions } = useCollection("commissions");
   const { rows: payroll } = useCollection("payroll");
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const [period, setPeriod] = useState(() => salonMonth());
 
   const { from, to } = monthRange(period);
   const attendance = useMemo(
@@ -43,7 +44,7 @@ export function Page() {
     const existing = payroll.find((p) => String(p["staffId"]) === staffId && String(p["period"]) === period);
     const calc = rows.find((r) => r.staffId === staffId);
     if (!calc) return;
-    const payDate = status === "Draft" ? "" : new Date().toISOString().slice(0, 10);
+    const payDate = status === "Draft" ? "" : salonToday();
     if (existing) {
       update("payroll", String(existing.id), { ...existing, status, payDate });
     } else {

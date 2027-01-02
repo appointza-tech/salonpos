@@ -12,6 +12,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { skuName, useStockService } from "@/pages/Inventory/stock";
 import { canDecideExpense, needsExpenseApproval } from "@/pages/Expenses/expense-approval";
 import { useCollection, type Row } from "@/store";
+import { salonToday } from "@/pages/Book/salon-time";
 
 const title = "Expenses";
 const description =
@@ -19,9 +20,7 @@ const description =
 const NONE = "__none__";
 
 function todayIso() {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return salonToday();
 }
 
 function isNewExpense(row: Row) {

@@ -30,6 +30,7 @@ import {
 import { useTenant } from "@/tenant";
 import { toast } from "sonner";
 
+import { salonToday } from "@/pages/Book/salon-time";
 const TABS = [
   { key: "plans", label: "1. Plans" },
   { key: "members", label: "2. Members" },
@@ -79,7 +80,7 @@ const membershipsModule: ModuleDef = {
 };
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 function planEndDate(start: string, months: number) {

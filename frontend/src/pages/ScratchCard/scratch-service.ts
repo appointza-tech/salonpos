@@ -7,6 +7,7 @@ import { pickWheelSegment } from "@/pages/LoyaltyQr/qr-loyalty";
 import { isRewardWithinValidity, pickTierWeightedReward, type TierWeights } from "@/pages/PrizeWheel/reward-distribution";
 import { hydrateScratchPrize, prizeDiscountAmount } from "@/pages/PrizeWheel/prize-discount";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const SCRATCH_PRIZES = "scratchPrizes";
 export const SCRATCH_PLAYS = "scratchPlays";
 
@@ -36,7 +37,7 @@ function playDate(row: Row) {
 }
 
 export function customerScratchedToday(db: Db, customerId: EntityId, onDate?: string) {
-  const day = onDate ?? new Date().toISOString().slice(0, 10);
+  const day = onDate ?? salonToday();
   const plays = (db[SCRATCH_PLAYS] ?? []).filter((s) => String(s["customerId"]) === customerId);
   if (plays.some((s) => playDate(s) === day)) return true;
   const customer = getCustomerById(db, customerId);
@@ -44,7 +45,7 @@ export function customerScratchedToday(db: Db, customerId: EntityId, onDate?: st
 }
 
 export function getTodayScratchPlay(db: Db, customerId: EntityId, onDate?: string) {
-  const day = onDate ?? new Date().toISOString().slice(0, 10);
+  const day = onDate ?? salonToday();
   return (
     (db[SCRATCH_PLAYS] ?? []).find(
       (s) => String(s["customerId"]) === customerId && playDate(s) === day,
@@ -61,7 +62,7 @@ export function processScratchResult(store: ScratchStore, input: ProcessScratchI
   const customer = getCustomerById(store.db, input.customerId);
   if (!customer) return { ok: false, error: "Customer not found", label: "" };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   if (customerScratchedToday(store.db, input.customerId, today)) {
     const prior = getTodayScratchPlay(store.db, input.customerId, today);
     return {
@@ -144,7 +145,7 @@ export function redeemScratchPlayAtPos(
     status: "Redeemed",
     invoiceId: input.invoiceId,
     discountAmount: input.discountAmount,
-    redeemedAt: new Date().toISOString().slice(0, 10),
+    redeemedAt: salonToday(),
   });
   return { ok: true };
 }

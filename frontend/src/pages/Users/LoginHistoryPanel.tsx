@@ -4,17 +4,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { loginHistoryService } from "@/services/login-history.service";
 import type { LoginHistoryRes } from "@/model/login-history";
+import { formatSalonDateTime } from "@/pages/Book/salon-time";
 
 function whenLabel(raw: string) {
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return raw || "—";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatSalonDateTime(raw);
 }
 
 export function LoginHistoryPanel({

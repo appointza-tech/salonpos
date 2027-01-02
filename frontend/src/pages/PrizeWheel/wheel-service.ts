@@ -7,6 +7,7 @@ import { pickWheelSegment } from "@/pages/LoyaltyQr/qr-loyalty";
 import { isRewardWithinValidity, pickTierWeightedReward, type TierWeights } from "@/pages/PrizeWheel/reward-distribution";
 import { hydrateWheelPrize, prizeDiscountAmount } from "@/pages/PrizeWheel/prize-discount";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export const WHEEL_SPINS = "wheelSpins";
 
 export type WheelStore = LoyaltyStore;
@@ -36,7 +37,7 @@ function spinDate(row: Row) {
 
 /** Whether the customer already spun today (wheelSpins ledger + legacy lastWheelAt). */
 export function customerSpunToday(db: Db, customerId: EntityId, onDate?: string) {
-  const day = onDate ?? new Date().toISOString().slice(0, 10);
+  const day = onDate ?? salonToday();
   const spins = (db[WHEEL_SPINS] ?? []).filter((s) => String(s["customerId"]) === customerId);
   if (spins.some((s) => spinDate(s) === day)) return true;
   const customer = getCustomerById(db, customerId);
@@ -44,7 +45,7 @@ export function customerSpunToday(db: Db, customerId: EntityId, onDate?: string)
 }
 
 export function getTodayWheelSpin(db: Db, customerId: EntityId, onDate?: string) {
-  const day = onDate ?? new Date().toISOString().slice(0, 10);
+  const day = onDate ?? salonToday();
   return (
     (db[WHEEL_SPINS] ?? []).find(
       (s) => String(s["customerId"]) === customerId && spinDate(s) === day,
@@ -81,7 +82,7 @@ export function processWheelSpinResult(store: WheelStore, input: ProcessWheelSpi
   const customer = getCustomerById(store.db, input.customerId);
   if (!customer) return { ok: false, error: "Customer not found", label: "" };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = salonToday();
   if (customerSpunToday(store.db, input.customerId, today)) {
     const prior = getTodayWheelSpin(store.db, input.customerId, today);
     return {
@@ -187,7 +188,7 @@ export function redeemWheelSpinAtPos(
     redeemed: "Yes",
     invoiceId: input.invoiceId,
     discountAmount: input.discountAmount,
-    redeemedAt: new Date().toISOString().slice(0, 10),
+    redeemedAt: salonToday(),
   });
   return { ok: true };
 }

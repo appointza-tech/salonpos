@@ -1,4 +1,5 @@
 using Krios.Models.Krios;
+using Krios.Services.Krios;
 using System.Text.RegularExpressions;
 
 namespace Krios.Utils
@@ -63,7 +64,7 @@ namespace Krios.Utils
             string? onDate = null)
         {
             if (mem == null || plan == null) return 0;
-            var on = onDate ?? DateTime.UtcNow.Date.ToString("yyyy-MM-dd");
+            var on = onDate ?? SalonClock.TodayIso();
             if (!IsLive(mem, on)) return 0;
 
             var limit = (long)Math.Max(0, plan.includedLimit);
@@ -118,11 +119,11 @@ namespace Krios.Utils
             if (customer.membershipId > 0)
             {
                 var byId = memberships.FirstOrDefault(m => m.id == customer.membershipId);
-                if (byId != null && IsLive(byId, DateTime.UtcNow.Date.ToString("yyyy-MM-dd"))) return byId;
+                if (byId != null && IsLive(byId, SalonClock.TodayIso())) return byId;
             }
             return memberships.FirstOrDefault(m =>
                 m.customerId == customer.id
-                && IsLive(m, DateTime.UtcNow.Date.ToString("yyyy-MM-dd")));
+                && IsLive(m, SalonClock.TodayIso()));
         }
     }
 }

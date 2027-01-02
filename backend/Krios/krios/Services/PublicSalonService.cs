@@ -473,7 +473,7 @@ namespace Krios.Services.Krios
       }
 
       // Public booking calendar only needs ~6 weeks of busy slots (not 120 days + service names).
-      var today = DateTime.UtcNow.Date;
+      var today = SalonClock.Today();
       var horizon = today.AddDays(45);
       var appts = await appointmentService.Select(new AppointmentSelectReq
       {
@@ -604,7 +604,7 @@ namespace Krios.Services.Krios
 
       var visits = customer.totalVisits + 1;
       customer.totalVisits = visits;
-      customer.lastVisit = DateTime.UtcNow.Date;
+      customer.lastVisit = SalonClock.Today();
       await customerService.UpdateTransaction(db, customer);
 
       var guestMode = NormalizeGuestGameGlobalMode(org.publicBookingShowPrizeWheel, org.publicBookingShowScratchCard, org.walkInRewardMode);
@@ -755,7 +755,7 @@ namespace Krios.Services.Krios
       EnsureGuestMayWinPrize(customer.tier, segment.rewardTier);
 
       var spins = await wheelSpinService.Select(new WheelSpinSelectReq { orgId = orgKey, customerId = req.customerId });
-      var today = DateTime.UtcNow.Date;
+      var today = SalonClock.Today();
       var prior = spins.FirstOrDefault(s => s.createdAt?.Date == today);
       if (prior != null)
       {
@@ -814,7 +814,7 @@ namespace Krios.Services.Krios
       EnsureGuestMayWinPrize(customer.tier, prize.rewardTier);
 
       var plays = await scratchPlayService.Select(new ScratchPlaySelectReq { orgId = orgKey, customerId = req.customerId });
-      var today = DateTime.UtcNow.Date;
+      var today = SalonClock.Today();
       var prior = plays.FirstOrDefault(p => p.createdAt?.Date == today);
       if (prior != null)
       {
@@ -884,7 +884,7 @@ namespace Krios.Services.Krios
         customer = string.IsNullOrWhiteSpace(req.customer) ? "Walk-in guest" : req.customer.Trim(),
         staff = req.staff?.Trim() ?? "",
         outlet = req.outlet?.Trim() ?? "",
-        date = DateTime.UtcNow.Date,
+        date = SalonClock.Today(),
         rating = req.rating,
         nps = req.nps > 0 ? req.nps : Math.Min(10, req.rating * 2),
         channel = string.IsNullOrWhiteSpace(req.channel) ? "Walk-in" : req.channel.Trim(),
@@ -1082,7 +1082,7 @@ namespace Krios.Services.Krios
         status = "Issued",
         offerTitle = offer.title ?? "",
         offerType = offer.offerType ?? "",
-        issuedAt = DateTime.UtcNow.Date.ToString("yyyy-MM-dd"),
+        issuedAt = SalonClock.TodayIso(),
       };
       await qrOfferRedemptionService.InsertTransaction(db, redemption);
     }
@@ -1131,7 +1131,7 @@ namespace Krios.Services.Krios
         source = "referral",
         referenceId = referenceId,
         status = "Pending",
-        createdAt = DateTime.UtcNow.Date,
+        createdAt = SalonClock.Today(),
         createdby = "system",
         updatedby = "system",
       };

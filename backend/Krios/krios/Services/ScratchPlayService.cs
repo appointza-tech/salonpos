@@ -205,7 +205,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "referenceId", DbTypes.Types.Long).Value = entity.referenceId;
             db.AddParameter(cmd, "checkinId", DbTypes.Types.Long).Value = entity.checkinId;
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
-            db.AddParameter(cmd, "createdAt", DbTypes.Types.Date).Value = entity.createdAt ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "createdAt", DbTypes.Types.Date).Value = entity.createdAt ?? SalonClock.Today();
             db.AddParameter(cmd, "loyaltyTransactionId", DbTypes.Types.Long).Value = entity.loyaltyTransactionId;
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";
             db.AddParameter(cmd, "createdon", DbTypes.Types.Date).Value = entity.createdon ?? DateTime.UtcNow.Date;

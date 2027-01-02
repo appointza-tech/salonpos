@@ -302,7 +302,7 @@ namespace Krios.Services.Krios
                     return new InvoiceCompleteSaleRes { quote = quote, errorMessage = quote.errorMessage };
                 }
 
-                var today = DateTime.UtcNow.Date;
+                var today = SalonClock.Today();
                 var customerRows = await customerService.SelectTransaction(db, new CustomerSelectReq { id = req.customerId, orgId = req.orgId });
                 var customer = customerRows.FirstOrDefault();
                 if (customer == null)
@@ -972,7 +972,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = entity.locationId;
             db.AddParameter(cmd, "customer", DbTypes.Types.String).Value = entity.customer ?? "";
             db.AddParameter(cmd, "outlet", DbTypes.Types.String).Value = entity.outlet ?? "";
-            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? SalonClock.Today();
             db.AddParameter(cmd, "items", DbTypes.Types.String).Value = entity.items ?? "";
             db.AddParameter(cmd, "subtotal", DbTypes.Types.Decimal).Value = entity.subtotal;
             db.AddParameter(cmd, "discount", DbTypes.Types.Decimal).Value = entity.discount;

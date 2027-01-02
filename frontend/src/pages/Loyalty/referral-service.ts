@@ -12,6 +12,7 @@ import { postLoyaltyTransaction, type LoyaltyStore } from "@/pages/Loyalty/loyal
 import { readReferralRules, referralRewardLabel, type ReferralRules } from "@/pages/Loyalty/referral-settings";
 import { WHEEL_SPINS } from "@/pages/PrizeWheel/wheel-service";
 
+import { salonToday } from "@/pages/Book/salon-time";
 export type ReferralRecord = {
   id: string;
   referrerId: string;
@@ -25,7 +26,7 @@ export type ReferralRecord = {
 };
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return salonToday();
 }
 
 function codeKey(value: unknown) {

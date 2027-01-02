@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useTenant } from "@/tenant";
 import { useCollection, useData, type Row } from "@/store";
 
+import { salonStamp } from "@/pages/Book/salon-time";
 export type WhatsAppSettings = {
   phoneNumberId: string;
   businessAccountId: string;
@@ -84,7 +85,7 @@ export function useWhatsAppSender() {
         kind: input.kind,
         reference: input.reference ?? "",
         body: input.body,
-        sentAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+        sentAt: salonStamp(),
         status: isConfigured ? "Sent" : "Queued (API not configured)",
         from: settings.displayNumber || "—",
       };

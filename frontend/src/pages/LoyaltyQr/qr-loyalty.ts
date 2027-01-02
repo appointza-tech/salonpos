@@ -1,6 +1,7 @@
 import type { EntityId } from "@/ids";
 import type { Row } from "@/store";
 import { normalizePhone } from "@/pages/Customers/customer-lookup";
+import { salonCalendar } from "@/pages/Book/salon-time";
 
 export { normalizePhone, findCustomerByPhone } from "@/pages/Customers/customer-lookup";
 
@@ -17,13 +18,14 @@ export function referralCodeFor(name: string, phone: string) {
 
 export function isBirthdayWindow(date: string, withinDays = 7) {
   if (!date) return false;
-  const now = new Date();
+  const cal = salonCalendar();
   const [, m, d] = date.split("-").map(Number);
   if (!m || !d) return false;
-  const next = new Date(now.getFullYear(), m - 1, d);
+  const next = new Date(Date.UTC(cal.year, m - 1, d, 12, 0, 0));
   if (Number.isNaN(next.getTime())) return false;
-  if (next < now) next.setFullYear(now.getFullYear() + 1);
-  const diff = (next.getTime() - now.getTime()) / 86400000;
+  const todayUtc = Date.UTC(cal.year, cal.month - 1, cal.day, 12, 0, 0);
+  if (next.getTime() < todayUtc) next.setUTCFullYear(cal.year + 1);
+  const diff = (next.getTime() - todayUtc) / 86400000;
   return diff >= 0 && diff <= withinDays;
 }
 

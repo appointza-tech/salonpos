@@ -1,5 +1,6 @@
 import type { Row } from "@/store";
 
+import { addCalendarDaysIso, addCalendarMonthsIso, salonToday } from "@/pages/Book/salon-time";
 type BillLine = { id: string; kind: string; name: string; price: number; qty: number };
 
 export type MembershipBenefit = {
@@ -21,13 +22,10 @@ export function includedUsed(usage: Row[], membershipId: string) {
     .reduce((s, u) => s + Number(u["quantity"] ?? 0), 0);
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => salonToday();
 
 export function addCalendarMonths(isoDate: string, months: number) {
-  const d = new Date(`${isoDate}T12:00:00`);
-  d.setMonth(d.getMonth() + months);
-  d.setDate(d.getDate() - 1);
-  return d.toISOString().slice(0, 10);
+  return addCalendarDaysIso(addCalendarMonthsIso(isoDate, months), -1);
 }
 
 export function parseMatchList(value: string | number | undefined) {

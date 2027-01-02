@@ -76,6 +76,9 @@ export function collectionKeysForPath(pathname: string): string[] {
   if (base === "/commissions") {
     return ["commissions", "staff"];
   }
+  if (base === "/payroll") {
+    return ["commissions", "staff", "attendance", "leaves", "shifts", "payroll"];
+  }
   if (base === "/loyalty/ledger") {
     return ["loyaltyTransactions", "customers"];
   }

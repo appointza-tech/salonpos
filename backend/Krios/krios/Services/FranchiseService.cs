@@ -256,7 +256,7 @@ namespace Krios.Services.Krios
             db.AddParameter(cmd, "gstRate", DbTypes.Types.Decimal).Value = entity.gstRate;
             db.AddParameter(cmd, "pricesIncludeGst", DbTypes.Types.Boolean).Value = entity.pricesIncludeGst && entity.gstRate > 0;
             db.AddParameter(cmd, "royalty", DbTypes.Types.Decimal).Value = entity.royalty;
-            db.AddParameter(cmd, "goLive", DbTypes.Types.Date).Value = entity.goLive ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "goLive", DbTypes.Types.Date).Value = entity.goLive ?? SalonClock.Today();
             db.AddParameter(cmd, "status", DbTypes.Types.String).Value = entity.status ?? "";
             db.AddParameter(cmd, "invoicePrefix", DbTypes.Types.String).Value = entity.invoicePrefix ?? "";
             db.AddParameter(cmd, "createdby", DbTypes.Types.String).Value = entity.createdby ?? "";

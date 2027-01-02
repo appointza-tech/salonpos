@@ -186,7 +186,7 @@ namespace Krios.Services.Krios
                 db.AddParameter(cmd, "id", DbTypes.Types.Long).Value = entity.id;
             db.AddParameter(cmd, "orgId", DbTypes.Types.Long).Value = entity.orgId;
             db.AddParameter(cmd, "locationId", DbTypes.Types.Long).Value = entity.locationId;
-            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? DateTime.UtcNow.Date;
+            db.AddParameter(cmd, "date", DbTypes.Types.Date).Value = entity.date ?? SalonClock.Today();
             db.AddParameter(cmd, "startTime", DbTypes.Types.Time).Value = AsTime(entity.startTime);
             db.AddParameter(cmd, "endTime", DbTypes.Types.Time).Value = AsTime(entity.endTime);
             db.AddParameter(cmd, "shiftType", DbTypes.Types.String).Value = entity.shiftType ?? "";
