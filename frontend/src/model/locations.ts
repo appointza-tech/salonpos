@@ -17,6 +17,8 @@ export class LocationRes {
   lat: number = 0;
   lng: number = 0;
   placeId: string = "";
+  googlePlaceId: string = "";
+  googleReviewLink: string = "";
   googleRating: number = 0;
   googleReviewCount: number = 0;
   googleSyncedAt: string = "";
@@ -44,6 +46,8 @@ export class CreateLocationReq {
   lat: number = 0;
   lng: number = 0;
   placeId: string = "";
+  googlePlaceId: string = "";
+  googleReviewLink: string = "";
   googleRating: number = 0;
   googleReviewCount: number = 0;
   googleSyncedAt: string = "";
@@ -70,6 +74,8 @@ export class UpdateLocationReq {
   lat: number = 0;
   lng: number = 0;
   placeId: string = "";
+  googlePlaceId: string = "";
+  googleReviewLink: string = "";
   googleRating: number = 0;
   googleReviewCount: number = 0;
   googleSyncedAt: string = "";

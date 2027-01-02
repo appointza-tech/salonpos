@@ -82,5 +82,13 @@ namespace Krios.Controllers.Krios
 
             return Ok(result);
         }
+
+        [HttpPost("MarkGoogleReviewClicked")]
+        public async Task<ActionResult<ActionRes<bool>>> MarkGoogleReviewClicked(ActionReq<GoogleReviewClickReq> req)
+        {
+            ActionRes<bool> result = new ActionRes<bool>();
+            result.item = await feedbackService.MarkGoogleReviewClicked(req.item.feedbackId, req.item.orgId);
+            return Ok(result);
+        }
     }
 }

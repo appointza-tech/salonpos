@@ -22,6 +22,7 @@ export type PublicSalonBootstrap = {
   rewardScratchWeights?: string;
   rewardCustomerTierWeights?: string;
   serviceDisplaySettings?: string;
+  googleReviewMinRating?: number;
   location: Record<string, unknown> | null;
   locations: Record<string, unknown>[];
   services: Record<string, unknown>[];
@@ -67,6 +68,7 @@ export function bootstrapToDb(bootstrap: PublicSalonBootstrap): Record<string, R
     rewardScratchWeights: bootstrap.rewardScratchWeights ?? "",
     rewardCustomerTierWeights: bootstrap.rewardCustomerTierWeights ?? "",
     serviceDisplaySettings: bootstrap.serviceDisplaySettings ?? "",
+    googleReviewMinRating: bootstrap.googleReviewMinRating ?? 4,
   });
   const orgKey = String(orgId);
   return {
@@ -195,9 +197,18 @@ class PublicSalonService {
       nps: number;
       channel: string;
       comment: string;
+      googleReviewPrompted?: number;
+      googleReviewClicked?: number;
     },
   ): Promise<{ feedback: Record<string, unknown>; message: string }> {
     return this.post(slug, "submit-feedback", req);
+  }
+
+  async markGoogleReviewClick(
+    slug: string,
+    req: { feedbackId: number; locationId?: number },
+  ): Promise<boolean> {
+    return this.post(slug, "google-review-click", req);
   }
 
   private async post<TReq, TRes>(slug: string, action: string, req: TReq): Promise<TRes> {

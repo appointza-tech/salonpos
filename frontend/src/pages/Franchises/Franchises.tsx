@@ -51,6 +51,8 @@ const module: ModuleDef = {
     { name: "goLive", label: "Go-live date", type: "date", table: true },
     { name: "status", label: "Status", type: "select", options: ["Active", "Onboarding", "Suspended"], table: true, badge: true },
     { name: "invoicePrefix", label: "Last invoice number used", table: true },
+    { name: "googlePlaceId", label: "Google Place ID" },
+    { name: "googleReviewLink", label: "Google review link" },
   ],
 };
 
@@ -194,6 +196,43 @@ export function Page() {
       }}
       renderFormField={(field, editing, setEditing) => {
         if (field.name === "invoicePrefix") return <InvoicePrefixField editing={editing} setEditing={setEditing} />;
+        if (field.name === "googlePlaceId") {
+          return (
+            <div>
+              <Label htmlFor="googlePlaceId" className="mb-1.5">
+                Google Place ID
+              </Label>
+              <Input
+                id="googlePlaceId"
+                placeholder="ChIJ…"
+                value={String(editing["googlePlaceId"] ?? "")}
+                onChange={(e) => setEditing({ ...editing, googlePlaceId: e.target.value })}
+              />
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Find the Place ID with Google&apos;s Place ID finder. Used to show Google reviews and to
+                invite happy guests to leave a review.
+              </p>
+            </div>
+          );
+        }
+        if (field.name === "googleReviewLink") {
+          return (
+            <div>
+              <Label htmlFor="googleReviewLink" className="mb-1.5">
+                Google review link (optional)
+              </Label>
+              <Input
+                id="googleReviewLink"
+                placeholder="https://search.google.com/local/writereview?placeid=…"
+                value={String(editing["googleReviewLink"] ?? "")}
+                onChange={(e) => setEditing({ ...editing, googleReviewLink: e.target.value })}
+              />
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Leave blank to use the standard write-review URL for the Place ID.
+              </p>
+            </div>
+          );
+        }
         if (field.name !== "pricesIncludeGst") return undefined;
         if (gstRateOf(editing) <= 0) return null;
         return <GstPriceModeField editing={editing} setEditing={setEditing} />;

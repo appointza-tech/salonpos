@@ -28,6 +28,7 @@ vi.mock("@/store", () => ({
     allRows: { services: [], serviceProducts: [] },
     create: async () => undefined,
     remove: () => undefined,
+    reloadCollections: async () => true,
     orgId: 1,
   }),
   useCollection: () => ({ rows: [] }),
@@ -55,10 +56,10 @@ vi.mock("@/pages/Inventory/stock", () => ({
 }));
 
 describe("Services import action", () => {
-  it("renders the Import from another outlet button when All locations is selected", async () => {
+  it("renders the Apply across outlets button when All locations is selected", async () => {
     const { Page } = await import("@/pages/Services/Services");
     const html = renderToStaticMarkup(<Page />);
-    expect(html).toContain("Import from another outlet");
+    expect(html).toContain("Apply across outlets");
     expect(html).toContain("New combo");
   });
 });

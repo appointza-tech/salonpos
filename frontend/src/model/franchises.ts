@@ -19,6 +19,8 @@ export class FranchiseRes {
   royalty: number = 0;
   goLive: string = "";
   status: string = "";
+  googlePlaceId: string = "";
+  googleReviewLink: string = "";
   createdby: string = "";
   createdon: string = "";
   updatedby: string = "";
@@ -42,6 +44,8 @@ export class CreateFranchiseReq {
   royalty: number = 0;
   goLive: string = "";
   status: string = "";
+  googlePlaceId: string = "";
+  googleReviewLink: string = "";
 }
 
 export class CreateFranchiseRes extends FranchiseRes {}
@@ -64,6 +68,8 @@ export class UpdateFranchiseReq {
   royalty: number = 0;
   goLive: string = "";
   status: string = "";
+  googlePlaceId: string = "";
+  googleReviewLink: string = "";
 }
 
 export class UpdateFranchiseRes extends FranchiseRes {}

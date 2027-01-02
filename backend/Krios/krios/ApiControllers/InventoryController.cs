@@ -12,15 +12,18 @@ namespace Krios.Controllers.Krios
         ILogger<InventoryController> logger;
         InventoryService inventoryService;
         InventoryStockService inventoryStockService;
+        OutletCatalogApplyService outletCatalogApplyService;
 
         public InventoryController(
             ILogger<InventoryController> logger,
             InventoryService inventoryService,
-            InventoryStockService inventoryStockService)
+            InventoryStockService inventoryStockService,
+            OutletCatalogApplyService outletCatalogApplyService)
         {
             this.logger = logger;
             this.inventoryService = inventoryService;
             this.inventoryStockService = inventoryStockService;
+            this.outletCatalogApplyService = outletCatalogApplyService;
         }
 
         [HttpGet("Entity")]
@@ -101,6 +104,14 @@ namespace Krios.Controllers.Krios
         {
             ActionRes<InventoryCheckAvailabilityRes> result = new ActionRes<InventoryCheckAvailabilityRes>();
             result.item = await inventoryStockService.CheckAvailability(req.item);
+            return Ok(result);
+        }
+
+        [HttpPost("ApplyToOutlets")]
+        public async Task<ActionResult<ActionRes<ApplyToOutletsRes>>> ApplyToOutlets(ActionReq<ApplyToOutletsReq> req)
+        {
+            ActionRes<ApplyToOutletsRes> result = new ActionRes<ApplyToOutletsRes>();
+            result.item = await outletCatalogApplyService.ApplyInventory(req.item);
             return Ok(result);
         }
     }

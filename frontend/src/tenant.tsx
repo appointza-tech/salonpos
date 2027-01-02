@@ -35,6 +35,8 @@ export type OrgLocation = {
   lat: number;
   lng: number;
   placeId?: string;
+  googlePlaceId?: string;
+  googleReviewLink?: string;
 };
 
 export type Tenant = {
@@ -104,6 +106,8 @@ function locFromApi(l: LocationRes): OrgLocation {
     lat: Number(l.lat),
     lng: Number(l.lng),
     placeId: l.placeId,
+    googlePlaceId: l.googlePlaceId || l.placeId,
+    googleReviewLink: l.googleReviewLink,
   };
 }
 
@@ -353,6 +357,8 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           lat: Number(l["lat"]) || 0,
           lng: Number(l["lng"]) || 0,
           placeId: String(l["placeId"] ?? ""),
+          googlePlaceId: String(l["googlePlaceId"] ?? l["placeId"] ?? ""),
+          googleReviewLink: String(l["googleReviewLink"] ?? ""),
         })) as LocationRes[];
         const tenant = tenantsFromApi([hit], locations)[0];
         if (!tenant) return null;

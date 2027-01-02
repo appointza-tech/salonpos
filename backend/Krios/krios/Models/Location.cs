@@ -18,6 +18,8 @@ namespace Krios.Models.Krios
         public decimal lat { get; set; }
         public decimal lng { get; set; }
         public string placeId { get; set; } = "";
+        public string googlePlaceId { get; set; } = "";
+        public string googleReviewLink { get; set; } = "";
         public long googleRating { get; set; }
         public long googleReviewCount { get; set; }
         public string googleSyncedAt { get; set; } = "";

@@ -14,6 +14,8 @@ export class FeedbackRes {
   channel: string = "";
   status: string = "";
   comment: string = "";
+  googleReviewPrompted: number = 0;
+  googleReviewClicked: number = 0;
   createdby: string = "";
   createdon: string = "";
   updatedby: string = "";
@@ -33,6 +35,8 @@ export class CreateFeedbackReq {
   channel: string = "";
   status: string = "";
   comment: string = "";
+  googleReviewPrompted: number = 0;
+  googleReviewClicked: number = 0;
 }
 
 export class CreateFeedbackRes extends FeedbackRes {}
@@ -51,6 +55,8 @@ export class UpdateFeedbackReq {
   channel: string = "";
   status: string = "";
   comment: string = "";
+  googleReviewPrompted: number = 0;
+  googleReviewClicked: number = 0;
 }
 
 export class UpdateFeedbackRes extends FeedbackRes {}

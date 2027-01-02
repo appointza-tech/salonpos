@@ -13,6 +13,9 @@ namespace Krios.Models.Krios
     public decimal? lat { get; set; }
     public decimal? lng { get; set; }
     public string googleMapsUrl { get; set; } = "";
+    public string placeId { get; set; } = "";
+    public string googlePlaceId { get; set; } = "";
+    public string googleReviewLink { get; set; } = "";
   }
 
   public class PublicServiceDto
@@ -159,6 +162,7 @@ namespace Krios.Models.Krios
     public string rewardScratchWeights { get; set; } = "";
     public string rewardCustomerTierWeights { get; set; } = "";
     public string serviceDisplaySettings { get; set; } = "";
+    public long googleReviewMinRating { get; set; } = 4;
     public PublicLocationDto? location { get; set; }
     public List<PublicLocationDto> locations { get; set; } = new();
     public List<PublicServiceDto> services { get; set; } = new();
@@ -264,6 +268,8 @@ namespace Krios.Models.Krios
     public long nps { get; set; }
     public string channel { get; set; } = "Walk-in";
     public string comment { get; set; } = "";
+    public long googleReviewPrompted { get; set; }
+    public long googleReviewClicked { get; set; }
   }
 
   public class PublicSubmitFeedbackRes

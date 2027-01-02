@@ -11,11 +11,19 @@ namespace Krios.Controllers.Krios
     {
         ILogger<GoogleReviewController> logger;
         GoogleReviewService googlereviewService;
+        GooglePlaceDetailsService googlePlaceDetailsService;
+        FeedbackService feedbackService;
 
-        public GoogleReviewController(ILogger<GoogleReviewController> logger, GoogleReviewService googlereviewService)
+        public GoogleReviewController(
+            ILogger<GoogleReviewController> logger,
+            GoogleReviewService googlereviewService,
+            GooglePlaceDetailsService googlePlaceDetailsService,
+            FeedbackService feedbackService)
         {
             this.logger = logger;
             this.googlereviewService = googlereviewService;
+            this.googlePlaceDetailsService = googlePlaceDetailsService;
+            this.feedbackService = feedbackService;
         }
 
         [HttpGet("Entity")]
@@ -80,6 +88,23 @@ namespace Krios.Controllers.Krios
 
             result.item = await googlereviewService.Delete(req.item);
 
+            return Ok(result);
+        }
+
+        [HttpPost("PlaceDetails")]
+        public async Task<ActionResult<ActionRes<GooglePlaceDetailsRes>>> PlaceDetails(ActionReq<GooglePlaceDetailsReq> req)
+        {
+            ActionRes<GooglePlaceDetailsRes> result = new ActionRes<GooglePlaceDetailsRes>();
+            result.item = await googlePlaceDetailsService.GetForOutlet(req.item);
+            return Ok(result);
+        }
+
+        [HttpPost("MarkReviewClicked")]
+        public async Task<ActionResult<ActionRes<bool>>> MarkReviewClicked(ActionReq<GoogleReviewClickReq> req)
+        {
+            ActionRes<bool> result = new ActionRes<bool>();
+            var orgId = req.item.orgId;
+            result.item = await feedbackService.MarkGoogleReviewClicked(req.item.feedbackId, orgId);
             return Ok(result);
         }
     }

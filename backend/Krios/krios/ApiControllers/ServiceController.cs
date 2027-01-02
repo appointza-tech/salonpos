@@ -11,11 +11,19 @@ namespace Krios.Controllers.Krios
     {
         ILogger<ServiceController> logger;
         ServiceService serviceService;
+        OutletCatalogApplyService outletCatalogApplyService;
+        FrequentPosService frequentPosService;
 
-        public ServiceController(ILogger<ServiceController> logger, ServiceService serviceService)
+        public ServiceController(
+            ILogger<ServiceController> logger,
+            ServiceService serviceService,
+            OutletCatalogApplyService outletCatalogApplyService,
+            FrequentPosService frequentPosService)
         {
             this.logger = logger;
             this.serviceService = serviceService;
+            this.outletCatalogApplyService = outletCatalogApplyService;
+            this.frequentPosService = frequentPosService;
         }
 
         [HttpGet("Entity")]
@@ -80,6 +88,30 @@ namespace Krios.Controllers.Krios
 
             result.item = await serviceService.Delete(req.item);
 
+            return Ok(result);
+        }
+
+        [HttpPost("ApplyToOutlets")]
+        public async Task<ActionResult<ActionRes<ApplyToOutletsRes>>> ApplyToOutlets(ActionReq<ApplyToOutletsReq> req)
+        {
+            ActionRes<ApplyToOutletsRes> result = new ActionRes<ApplyToOutletsRes>();
+            result.item = await outletCatalogApplyService.ApplyServices(req.item);
+            return Ok(result);
+        }
+
+        [HttpPost("Frequent")]
+        public async Task<ActionResult<ActionRes<FrequentServicesRes>>> Frequent(ActionReq<FrequentServicesReq> req)
+        {
+            ActionRes<FrequentServicesRes> result = new ActionRes<FrequentServicesRes>();
+            result.item = await frequentPosService.Frequent(req.item);
+            return Ok(result);
+        }
+
+        [HttpPost("PinFrequent")]
+        public async Task<ActionResult<ActionRes<FrequentServicesRes>>> PinFrequent(ActionReq<PinFrequentServiceReq> req)
+        {
+            ActionRes<FrequentServicesRes> result = new ActionRes<FrequentServicesRes>();
+            result.item = await frequentPosService.SetPin(req.item);
             return Ok(result);
         }
     }

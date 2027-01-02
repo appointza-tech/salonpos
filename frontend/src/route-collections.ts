@@ -94,5 +94,8 @@ export function collectionKeysForPath(pathname: string): string[] {
   if (base === "/users") {
     return ["users", "roles", "franchises"];
   }
+  if (base === "/expenses") {
+    return ["expenses", "users", "vendors"];
+  }
   return [];
 }

@@ -74,6 +74,8 @@ const STRING_ENTITY_FIELDS = new Set([
   "whatsappApiVersion",
   "whatsappConnected",
   "placeId",
+  "googlePlaceId",
+  "googleReviewLink",
   "address",
   "bookingRules",
   "referralRules",
@@ -151,6 +153,11 @@ const NUMERIC_ENTITY_FIELDS = new Set([
   "winWeight",
   "lat",
   "lng",
+  "rating",
+  "nps",
+  "googleReviewMinRating",
+  "googleReviewPrompted",
+  "googleReviewClicked",
 ]);
 
 function toApiNumber(value: unknown): number {

@@ -40,6 +40,9 @@ namespace Krios
             services.AddScoped<Krios.Services.Krios.CommissionService>();
             services.AddScoped<Krios.Services.Krios.FeedbackService>();
             services.AddScoped<Krios.Services.Krios.GoogleReviewService>();
+            services.AddScoped<Krios.Services.Krios.GooglePlaceDetailsService>();
+            services.AddScoped<Krios.Services.Krios.OutletCatalogApplyService>();
+            services.AddScoped<Krios.Services.Krios.FrequentPosService>();
             services.AddScoped<Krios.Services.Krios.LoyaltyService>();
             services.AddScoped<Krios.Services.Krios.WheelSegmentService>();
             services.AddScoped<Krios.Services.Krios.WheelSpinService>();
